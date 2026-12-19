@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace game {
@@ -9,19 +10,37 @@ namespace game {
 // Word measures are the low word of the dictionary record, not character counts.
 enum class TypingDifficulty { VeryEasy, Easy, Normal, Hard, VeryHard };
 enum class TypingWordSize { Normal, Large };
-enum class TypingKeyboard { US, UK };
+// US and UK keep the original PC game's values (saved as keyboard=0/1). Auto follows the operating system's layout,
+// which only the platform layer can resolve; the game library treats it as US. The others are built-in presets.
+enum class TypingKeyboard : uint8_t {
+    US, UK, Auto, FrenchAzerty, BelgianAzerty, GermanQwertz, SwissQwertz, Spanish, Italian, SwedishFinnish,
+    Norwegian, Danish, UsDvorak
+};
 enum class TypingRank { A, B, C, D, E, Unranked };
-// USB keyboard usage codes (also SDL scancodes), independent of the OS layout.
-char TypingKeyCharacter(uint16_t scanCode, bool shift, TypingKeyboard keyboard);
+// USB keyboard usage codes (also SDL scancodes), independent of the OS layout. Returns the printable ASCII character
+// the key produces in the given layout (letters lower case), or 0. altGr selects the AltGr level (right Alt) of
+// layouts that have one; characters outside ASCII (accented letters, currency signs) are not typeable and return 0.
+char TypingKeyCharacter(uint16_t scanCode, bool shift, TypingKeyboard keyboard, bool altGr = false);
+// Menu cycling order: Auto, US, UK, then the presets.
+TypingKeyboard TypingKeyboardStep(TypingKeyboard keyboard, int delta);
+const char* TypingKeyboardName(TypingKeyboard keyboard);   // upper case, for the Typing options popup
+const char* TypingKeyboardLabel(TypingKeyboard keyboard);  // mixed case, for the shared Options page
+const char* TypingKeyboardId(TypingKeyboard keyboard);     // saved settings value
+bool ParseTypingKeyboardId(const std::string& id, TypingKeyboard* keyboard);
 
 struct TypingRulesOptions {
     TypingDifficulty difficulty = TypingDifficulty::Normal;
     int startingLives = 3;
     int continues = 5; // Zero denotes unlocked Free Play.
     TypingWordSize wordSize = TypingWordSize::Normal;
-    TypingKeyboard keyboard = TypingKeyboard::US;
+    TypingKeyboard keyboard = TypingKeyboard::Auto;
     bool bloodEffects = true;
 };
+
+// The .typing.ini settings file. keyboard= keeps older clients on their closest US/UK table, while keyboard_layout=
+// is authoritative. Without keyboard_layout, legacy keyboard=1 stays UK and the legacy US default becomes Auto.
+std::string SerializeTypingSettings(const TypingRulesOptions& options);
+void ParseTypingSettings(const std::string& text, TypingRulesOptions& options);
 
 std::vector<int> TypingLifeOptions(bool fiveLivesUnlocked = false);
 std::vector<int> TypingContinueOptions(bool nineContinuesUnlocked = false,

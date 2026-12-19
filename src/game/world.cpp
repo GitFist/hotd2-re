@@ -1913,6 +1913,8 @@ bool World::ResetPortGameOptions() {
     for (int p = 0; p < 2; ++p) options.crosshair[p] = defaults.U8(SaveData::kPlayerCfg + p * 0x7C);
     return SetPortGameOptions(options);
 }
+TypingKeyboard World::PortTypingKeyboard() const { return TypingKeyboardSetting(*impl_); }
+bool World::SetPortTypingKeyboard(TypingKeyboard keyboard) { return SetTypingKeyboardSetting(*impl_, keyboard); }
 void World::SetPortModernMenu(bool on) {
     auto& w=*impl_;
     w.cfg.portModernMenu=on;

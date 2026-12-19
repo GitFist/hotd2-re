@@ -849,7 +849,7 @@ void MenuFlow(const char* dir) {
             "Typing Home Original opens its five-setting modal", &world);
     const auto typingOptions = world.PortTypingOptions();
     Require(typingOptions.startingLives == 3 && typingOptions.continues == 5 &&
-            typingOptions.keyboard == game::TypingKeyboard::US, "typing options start at supplied PC defaults", &world);
+            typingOptions.keyboard == game::TypingKeyboard::Auto, "typing options start at supplied PC defaults", &world);
     for (int row=0;row<5;++row) {Step(world,0x20);Step(world);}
     Step(world, 8);
     bool sawGameStart = world.GameMode() == 6 && world.Hud().subState == 0;

@@ -559,6 +559,10 @@ public:
     std::string PortTypingQuestion() const;
     float PortTypingQuestionSeconds() const;
     TypingRulesOptions PortTypingOptions() const;
+    // Port only: the Typing of the Dead keyboard layout, shared by the Typing options popup and the Devices page.
+    // Reads the saved typing settings on first use; the setter saves immediately (false = the save failed).
+    TypingKeyboard PortTypingKeyboard() const;
+    bool SetPortTypingKeyboard(TypingKeyboard keyboard);
     void SetPortHordeLeaderboard(const std::vector<HordeLeaderboardEntry>& entries);
     void SetPortTypingLeaderboard(const std::vector<SharedLeaderboardEntry>& entries);
     HordeRunSnapshot PortHordeRun() const;

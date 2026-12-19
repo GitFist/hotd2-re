@@ -49,7 +49,7 @@ Choose a username on first launch; eligible scores submit automatically to the o
 
 ## Controls
 
-Typing gameplay uses the keyboard to enter the displayed words. The controls below cover gunplay and shared menus. At the title or main menu, **Left, Left, Right, Right, Right, Left, Right, Enter** toggles each active player's gameplay score display.
+Typing gameplay uses the keyboard to enter the displayed words. It follows your Windows keyboard layout (AZERTY, QWERTZ and others) by default; choose a fixed layout in **Options > Devices > Typing Keyboard** or the Original **Keyboard Type** setting. The controls below cover gunplay and shared menus. At the title or main menu, **Left, Left, Right, Right, Right, Left, Right, Enter** toggles each active player's gameplay score display.
 
 | Action | Default control |
 | --- | --- |
