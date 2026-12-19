@@ -93,8 +93,10 @@ int main(int argc,char** argv) {
     Click(world,450,243);Click(world,450,282);Click(world,450,321);
     const auto selected=world.PortTypingOptions();
     Require(selected.difficulty==game::TypingDifficulty::Hard&&selected.startingLives==1&&selected.continues==3&&
-        selected.wordSize==game::TypingWordSize::Large&&selected.keyboard==game::TypingKeyboard::UK,
+        selected.wordSize==game::TypingWordSize::Large&&selected.keyboard==game::TypingKeyboard::US,
         "all five popup settings use their actual adjustment paths");
+    Require(Text(world,"US")&&world.PortTypingKeyboard()==game::TypingKeyboard::US,
+        "keyboard row steps from the Auto default to US and shares the Devices setting");
     Step(world,2);Step(world);
     Require(world.Hud().typingHome&&world.Hud().nightShiftPage==0,"Escape closes only the Original modal");
     Click(world,100,248);Require(world.Hud().nightShiftPage==12,"Typing Home opens Drill directly");

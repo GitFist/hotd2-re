@@ -1,6 +1,7 @@
 #include "game/typing_rules.h"
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 namespace {
@@ -21,8 +22,8 @@ void CheckReferenceOptions() {
     const game::TypingRulesOptions options;
     Require(options.difficulty == game::TypingDifficulty::Normal && options.startingLives == 3 && options.continues == 5,
             "PC default difficulty, lives, continues");
-    Require(options.keyboard == game::TypingKeyboard::US && options.wordSize == game::TypingWordSize::Normal && options.bloodEffects,
-            "supplied PC executable default keyboard, word size, blood");
+    Require(options.keyboard == game::TypingKeyboard::Auto && options.wordSize == game::TypingWordSize::Normal && options.bloodEffects,
+            "default keyboard follows the OS layout; PC word size and blood");
     Require(game::TypingLifeOptions() == std::vector<int>({1, 3}) &&
             game::TypingLifeOptions(true) == std::vector<int>({1, 3, 5}), "life option unlock");
     Require(game::TypingContinueOptions() == std::vector<int>({3, 5}) &&
@@ -139,10 +140,94 @@ void CheckAdaptiveRank() {
     rank.tick(true, 1, {3, 0}, 4);
     Require(rank.rank() == 12, "boss star floor applies after damage");
 }
+
+void CheckKeyboardLayouts() {
+    using game::TypingKeyboard;
+    auto key = [](uint16_t scan, TypingKeyboard keyboard, bool shift = false, bool altGr = false) {
+        return game::TypingKeyCharacter(scan, shift, keyboard, altGr);
+    };
+    for (uint16_t scan = 0; scan < 256; ++scan)
+        for (bool shift : {false, true})
+            Require(key(scan, TypingKeyboard::Auto, shift) == key(scan, TypingKeyboard::US, shift) &&
+                    key(scan, TypingKeyboard::US, shift, true) == key(scan, TypingKeyboard::US, shift) &&
+                    key(scan, TypingKeyboard::UK, shift, true) == key(scan, TypingKeyboard::UK, shift),
+                    "game-side Auto falls back to US and the original tables ignore AltGr");
+    Require(key(20, TypingKeyboard::FrenchAzerty) == 'a' && key(4, TypingKeyboard::FrenchAzerty) == 'q' &&
+            key(26, TypingKeyboard::FrenchAzerty) == 'z' && key(29, TypingKeyboard::FrenchAzerty) == 'w' &&
+            key(51, TypingKeyboard::FrenchAzerty) == 'm' && key(16, TypingKeyboard::FrenchAzerty) == ',' &&
+            key(20, TypingKeyboard::FrenchAzerty, true) == 'a', "French AZERTY letters stay lower case");
+    Require(key(30, TypingKeyboard::FrenchAzerty) == '&' && key(30, TypingKeyboard::FrenchAzerty, true) == '1' &&
+            key(31, TypingKeyboard::FrenchAzerty) == 0 && key(39, TypingKeyboard::FrenchAzerty, true) == '0' &&
+            key(32, TypingKeyboard::FrenchAzerty, false, true) == '#' &&
+            key(39, TypingKeyboard::FrenchAzerty, false, true) == '@' &&
+            key(37, TypingKeyboard::FrenchAzerty, false, true) == '\\' &&
+            key(20, TypingKeyboard::FrenchAzerty, false, true) == 0, "French digits on Shift and AltGr symbols");
+    Require(key(28, TypingKeyboard::GermanQwertz) == 'z' && key(29, TypingKeyboard::GermanQwertz) == 'y' &&
+            key(36, TypingKeyboard::GermanQwertz, true) == '/' && key(36, TypingKeyboard::GermanQwertz, false, true) == '{' &&
+            key(20, TypingKeyboard::GermanQwertz, false, true) == '@' &&
+            key(48, TypingKeyboard::GermanQwertz, false, true) == '~' &&
+            key(100, TypingKeyboard::GermanQwertz, false, true) == '|', "German QWERTZ swaps Y/Z and uses AltGr");
+    Require(key(31, TypingKeyboard::SwissQwertz, false, true) == '@' && key(31, TypingKeyboard::Spanish, false, true) == '@' &&
+            key(47, TypingKeyboard::Italian, false, true) == '[' && key(47, TypingKeyboard::Italian, true, true) == '{' &&
+            key(31, TypingKeyboard::SwedishFinnish, false, true) == '@' &&
+            key(32, TypingKeyboard::Norwegian, true) == '#' && key(4, TypingKeyboard::Danish) == 'a',
+            "Swiss, Spanish, Italian and Nordic presets");
+    Require(key(20, TypingKeyboard::UsDvorak) == '\'' && key(21, TypingKeyboard::UsDvorak) == 'p' &&
+            key(7, TypingKeyboard::UsDvorak) == 'e' && key(29, TypingKeyboard::UsDvorak) == ';' &&
+            key(29, TypingKeyboard::UsDvorak, true) == ':' && key(29, TypingKeyboard::UsDvorak, false, true) == 0,
+            "US Dvorak remaps letters and has no AltGr level");
+    Require(key(44, TypingKeyboard::FrenchAzerty) == ' ' && key(89, TypingKeyboard::GermanQwertz) == '1' &&
+            key(50, TypingKeyboard::GermanQwertz) == '#', "space, keypad and the non-US hash key work in presets");
+
+    Require(game::TypingKeyboardStep(TypingKeyboard::Auto, 1) == TypingKeyboard::US &&
+            game::TypingKeyboardStep(TypingKeyboard::US, 1) == TypingKeyboard::UK &&
+            game::TypingKeyboardStep(TypingKeyboard::Auto, -1) == TypingKeyboard::UsDvorak, "keyboard menu order");
+    TypingKeyboard keyboard = TypingKeyboard::Auto;
+    for (int i = 0; i < 13; ++i) {
+        TypingKeyboard parsed = TypingKeyboard::US;
+        Require(game::ParseTypingKeyboardId(game::TypingKeyboardId(keyboard), &parsed) && parsed == keyboard,
+                "every keyboard id round-trips");
+        keyboard = game::TypingKeyboardStep(keyboard, 1);
+    }
+    Require(keyboard == TypingKeyboard::Auto && !game::ParseTypingKeyboardId("azerty", nullptr), "cycle covers all layouts");
+}
+
+void CheckSettingsFile() {
+    using game::TypingKeyboard;
+    auto parse = [](const char* text) {
+        game::TypingRulesOptions options;
+        options.keyboard = TypingKeyboard::Spanish;
+        game::ParseTypingSettings(text, options);
+        return options;
+    };
+    Require(parse("difficulty=1\n").keyboard == TypingKeyboard::Spanish, "missing keyboard keys keep the current value");
+    Require(parse("keyboard=0\n").keyboard == TypingKeyboard::Auto, "legacy US default migrates to Auto");
+    Require(parse("keyboard=1\r\n").keyboard == TypingKeyboard::UK, "legacy UK stays UK");
+    Require(parse("keyboard_layout=de\nkeyboard=1\n").keyboard == TypingKeyboard::GermanQwertz &&
+            parse("keyboard=1\nkeyboard_layout=fr\n").keyboard == TypingKeyboard::FrenchAzerty,
+            "keyboard_layout takes precedence regardless of order");
+    Require(parse("keyboard=1\nkeyboard_layout=bogus\n").keyboard == TypingKeyboard::UK,
+            "unknown layouts fall back to the legacy value");
+    game::TypingRulesOptions saved;
+    saved.keyboard = TypingKeyboard::FrenchAzerty;
+    saved.difficulty = game::TypingDifficulty::Hard;
+    saved.continues = 0;
+    const std::string text = game::SerializeTypingSettings(saved);
+    Require(text.find("keyboard=0\n") != std::string::npos && text.find("keyboard_layout=fr\n") != std::string::npos,
+            "saving writes the legacy key for older clients and the authoritative layout");
+    game::TypingRulesOptions loaded;
+    game::ParseTypingSettings(text, loaded);
+    Require(loaded.keyboard == saved.keyboard && loaded.difficulty == saved.difficulty && loaded.continues == 0,
+            "settings round-trip");
+    saved.keyboard = TypingKeyboard::UK;
+    Require(game::SerializeTypingSettings(saved).find("keyboard=1\n") != std::string::npos, "UK keeps legacy keyboard=1");
+}
 } // namespace
 
 int main() {
     CheckReferenceOptions();
+    CheckKeyboardLayouts();
+    CheckSettingsFile();
     CheckWordAwards();
     CheckChapterAwards();
     CheckPerfectLives();

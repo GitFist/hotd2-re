@@ -1256,6 +1256,7 @@ int main(int argc, char** argv) {
     uint32_t typingKeyboardIds[2] = {};
     uint32_t typingButtons[2] = {};
     uint8_t typingShift[2] = {};
+    bool typingAltGr[2] = {};
     auto scriptFrame = [&](int fr) {
         uint8_t pressedNow[2] = {};
         while (scriptPos < script.size() && script[scriptPos].frame <= fr) {
@@ -1940,6 +1941,7 @@ int main(int argc, char** argv) {
         values.creditsMask = saved.creditsMask;
         page.SetGraphicsMode(volumes.display.graphics.naomiGraphics);
         values.username = volumes.username;
+        values.keyboardLayout = world.PortTypingKeyboard();
         page.SetOptionValues(values);
     };
     auto applyOptionValues = [&](play::DisplayMenu& page) {
@@ -1969,6 +1971,8 @@ int main(int argc, char** argv) {
                 page.SetStatus(world.SetPortGameOptions(saved) ? "Gameplay settings saved for the next run."
                                                               : "Could not save gameplay settings. Return to the main menu and check folder access.");
             }
+            if (values.keyboardLayout != world.PortTypingKeyboard() && !world.SetPortTypingKeyboard(values.keyboardLayout))
+                page.SetStatus("Could not save the typing keyboard layout. Check folder access.");
         }
         if (page.TakeGameplayReset()) {
             if (world.ResetPortGameOptions()) {
@@ -2424,7 +2428,17 @@ int main(int argc, char** argv) {
                         else typingShift[physicalTypingPlayer] &= uint8_t(~bit);
                     }
                     ev.shift = typingShift[physicalTypingPlayer] != 0;
+                    if (ev.scanCode == 230) typingAltGr[physicalTypingPlayer] = ev.type == T::KeyDown;
+                    ev.altGr = typingAltGr[physicalTypingPlayer];
                 }
+                // Printable character of a physical key in the selected Typing of the Dead keyboard layout. Auto
+                // follows the OS layout through SDL's keymap; space and keypad keys use the fixed tables.
+                auto layoutCharacter = [&](const platform::Event& e) {
+                    const game::TypingKeyboard layout = world.PortTypingKeyboard();
+                    if (layout != game::TypingKeyboard::Auto || e.scanCode == 44 || (e.scanCode >= 84 && e.scanCode <= 99))
+                        return game::TypingKeyCharacter(e.scanCode, e.shift, layout, e.altGr);
+                    return platform::Platform::KeyCharacter(e.scanCode, e.shift, e.altGr);
+                };
                 if (active && typingInput && physicalTypingPlayer == 1 && !netPlayerAssigned &&
                     (ev.type == T::KeyDown || ev.type == T::KeyUp) && ev.key == platform::Key::Enter) {
                     if (ev.type == T::KeyDown && !ev.repeat)
@@ -2464,9 +2478,9 @@ int main(int argc, char** argv) {
                         continue;
                     }
                     if (ev.type == T::Text) {
-                        // The selected US/UK keyboard uses physical keys. SDL
-                        // text commits would duplicate those keys and follow
-                        // the OS layout instead of the game's selected layout.
+                        // The selected keyboard layout decodes physical keys
+                        // per player. SDL text commits would duplicate those
+                        // keys and carry no keyboard identity.
                         continue;
                     }
                     if(drillInput&&world.PortTypingDrillPlaying()&&ev.key==platform::Key::Escape&&
@@ -2484,12 +2498,12 @@ int main(int argc, char** argv) {
                         g_keys &= ~KeyBit(ev.key);
                         continue;
                     }
+                    const char layoutKey = ev.type == T::KeyDown || ev.type == T::KeyUp ? layoutCharacter(ev) : 0;
                     if ((ev.type == T::KeyDown || ev.type == T::KeyUp) &&
-                        (game::TypingKeyCharacter(ev.scanCode, ev.shift, world.PortTypingOptions().keyboard) ||
-                         (ev.ch >= 32 && ev.ch < 127) || ev.key == platform::Key::Backspace ||
+                        (layoutKey || (ev.ch >= 32 && ev.ch < 127) || ev.key == platform::Key::Backspace ||
                          (world.PortTypingNameActive() && ev.scanCode == 43))) {
                         if (ev.type == T::KeyDown && !ev.repeat) {
-                            char typedKey = game::TypingKeyCharacter(ev.scanCode, ev.shift, world.PortTypingOptions().keyboard);
+                            char typedKey = layoutKey;
                             if (world.PortTypingNameActive()) {
                                 if (ev.scanCode == 43) typedKey = ev.shift ? '\v' : '\t';
                                 else if (ev.key == platform::Key::Backspace) typedKey = '\b';
@@ -2501,13 +2515,13 @@ int main(int argc, char** argv) {
                         continue;
                     }
                 }
-                if (active && usernamePrompt.IsOpen() && ev.type == T::KeyDown &&
-                    (ev.key == platform::Key::Backspace || (ev.ch >= 32 && ev.ch < 127))) {
-                    const char ch = ev.shift && ev.ch == '-' ? '_' : ev.ch;
-                    usernamePrompt.Edit(ev.key == platform::Key::Backspace ? "" : std::string(1, ch),
-                                       ev.key == platform::Key::Backspace);
-                    g_keys &= ~KeyBit(ev.key);
-                    continue;
+                if (active && usernamePrompt.IsOpen() && ev.type == T::KeyDown) {
+                    const char ch = ev.key == platform::Key::Backspace ? 0 : layoutCharacter(ev);
+                    if (ev.key == platform::Key::Backspace || ch) {
+                        usernamePrompt.Edit(ch ? std::string(1, ch) : "", !ch);
+                        g_keys &= ~KeyBit(ev.key);
+                        continue;
+                    }
                 }
                 if (modelGallery.IsOpen() && (active || ev.type == T::Focus || ev.type == T::KeyUp)) {
                     int ww, wh;
@@ -2550,10 +2564,10 @@ int main(int argc, char** argv) {
                 if (active && !netplay && !optionsInput && !feedbackPage.IsOpen() && !controllerPage.IsOpen() && !wiiPage.IsOpen() && !lightgunPage.IsOpen() &&
                     !modelGallery.IsOpen() && world.GameMode() == 4 && world.Hud().nightShiftPage == 4 && ev.type == T::KeyDown) {
                     // Name typing owns printable keys, including Space/H/P, which otherwise trigger game actions.
-                    if (ev.key == platform::Key::Backspace || (ev.ch >= 32 && ev.ch < 127)) {
-                        const char ch = ev.shift && ev.ch == '-' ? '_' : ev.ch;
-                        world.EditPortLeaderboardName(ev.key == platform::Key::Backspace ? "" : std::string(1, ch),
-                                                      ev.key == platform::Key::Backspace);
+                    const char ch = ev.key == platform::Key::Backspace ? 0 : layoutCharacter(ev);
+                    if (ev.key == platform::Key::Backspace || ch || (ev.ch >= 32 && ev.ch < 127)) {
+                        if (ev.key == platform::Key::Backspace || ch)
+                            world.EditPortLeaderboardName(ch ? std::string(1, ch) : "", !ch);
                         g_keys &= ~KeyBit(ev.key);
                         continue;
                     }
@@ -2574,6 +2588,7 @@ int main(int argc, char** argv) {
                         typingKeys[keyboardPlayer()].clear();
                         typingCancel[keyboardPlayer()] = true;
                         typingShift[0] = typingShift[1] = 0;
+                        typingAltGr[0] = typingAltGr[1] = false;
                         if (!netPlayerAssigned) {
                             typingKeys[1].clear(); typingCancel[1] = true;
                             typingItems[0] = typingItems[1] = 0;

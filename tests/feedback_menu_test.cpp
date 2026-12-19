@@ -37,7 +37,7 @@ void DevicesEntry() {
     play::DisplaySettings settings;
     std::vector<uint32_t> sounds;
     menu.Open(); menu.SetPage(Display::kDevices); menu.FocusRow(Display::kFeedback);
-    Check(Display::Rows(Display::kDevices) == std::vector<int>{Display::kLightguns, Display::kWiiRemotes, Display::kControllers, Display::kFeedback, Display::kBack},
+    Check(Display::Rows(Display::kDevices) == std::vector<int>{Display::kLightguns, Display::kWiiRemotes, Display::kControllers, Display::kFeedback, Display::kKeyboardLayout, Display::kBack},
           "Feedback appears after Controllers in Devices");
     menu.Update(Key(0x80), settings, sounds);
     Check(menu.TakeDeviceAction() == Display::DeviceAction::None && sounds.empty(), "right arrow does not open Feedback");

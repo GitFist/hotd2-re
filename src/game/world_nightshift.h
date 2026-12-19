@@ -8,6 +8,9 @@ namespace game {
 void NightShiftMenuFrame(World::Impl& w);
 void LoadTypingMenuSettings(World::Impl& w);
 bool SaveTypingMenuSettings(World::Impl& w);
+// The typing keyboard layout reads/writes .typing.ini without the Typing menu's progression side effects.
+TypingKeyboard TypingKeyboardSetting(World::Impl& w);
+bool SetTypingKeyboardSetting(World::Impl& w, TypingKeyboard keyboard);
 // Connected-room presentation only; host input and mode selection stay in RoomFrame.
 void NightShiftNetworkRoomFrame(World::Impl& w, const std::array<const char*, 10>& labels,
                                 const std::string& difficulty);

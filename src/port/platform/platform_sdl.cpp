@@ -508,6 +508,7 @@ bool Platform::PollEvent(Event* e) {
             e->ch = ev.key.key >= 32 && ev.key.key < 127 ? static_cast<char>(ev.key.key) : 0;  // SDL keycodes are ASCII there
             e->shift = (ev.key.mod & SDL_KMOD_SHIFT) != 0;
             e->alt = (ev.key.mod & SDL_KMOD_ALT) != 0;
+            e->altGr = (ev.key.mod & (SDL_KMOD_RALT | SDL_KMOD_MODE)) != 0;
             e->repeat = ev.key.repeat;
             return true;
         }
@@ -572,6 +573,14 @@ double Platform::Seconds() const {
 }
 
 void Platform::Delay(int ms) { SDL_Delay(static_cast<Uint32>(ms)); }
+char Platform::KeyCharacter(uint16_t scanCode, bool shift, bool altGr) {
+    // SDL's Windows keymap stores the AltGr level under SDL_KMOD_MODE (Ctrl+Alt in ToUnicode).
+    const SDL_Keymod mod = static_cast<SDL_Keymod>((shift ? SDL_KMOD_LSHIFT : 0) | (altGr ? SDL_KMOD_MODE : 0));
+    const SDL_Keycode key = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(scanCode), mod, false);
+    if (key < 32 || key >= 127) return 0;
+    const char c = static_cast<char>(key);
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c-'A'+'a') : c;
+}
 void Platform::SetTextInput(bool enabled) {
     if (!impl_->window) return;
     const bool active = SDL_TextInputActive(impl_->window);

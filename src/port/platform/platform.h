@@ -51,10 +51,11 @@ struct Event {
     bool active = true;    // Focus
     Key key = Key::Unknown;
     char ch = 0;           // KeyDown / KeyUp: the key's printable ASCII (letters lower case, digits), 0 for others
-    uint16_t scanCode = 0; // Physical USB keyboard usage, for the typing mode's US/UK layout.
+    uint16_t scanCode = 0; // Physical USB keyboard usage, decoded per the Typing of the Dead keyboard layout.
     uint32_t keyboardId = 0; // Physical keyboard identity; zero is a merged/virtual device.
     std::string text;      // Text: committed UTF-8 text, ordered as supplied by SDL
     bool shift = false, repeat = false, alt = false;
+    bool altGr = false;    // KeyDown / KeyUp: right Alt (AltGr) held, for the typing keyboard layouts
     int button = 0;        // 1 left, 2 middle, 3 right
     float x = 0, y = 0;    // pointer, window pixels
     float wheel = 0;       // + away from the user
@@ -87,6 +88,10 @@ public:
     // A window close request returns Type::Quit.
     bool PollEvent(Event* e);
     void SetTextInput(bool enabled);
+    // The printable ASCII character a physical key (USB usage) produces in the operating system's current keyboard
+    // layout with the given Shift/AltGr state (letters lower case), or 0. Dead keys yield their spacing character.
+    // Keypad keys are not resolved. Used by the typing mode's Auto keyboard layout.
+    static char KeyCharacter(uint16_t scanCode, bool shift, bool altGr);
 
     double Seconds() const;  // monotonic
     void Delay(int ms);
