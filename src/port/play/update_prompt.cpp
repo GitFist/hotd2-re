@@ -7,24 +7,30 @@
 namespace play {
 namespace {
 struct Choice {
-    float left;
     const char* label;
     UpdatePrompt::Action action;
 };
-constexpr Choice kChoices[] = {{64, "LATER", UpdatePrompt::Action::Later},
-                               {240, "DOWNLOAD", UpdatePrompt::Action::Download},
-                               {416, "UPDATE NOW", UpdatePrompt::Action::Install}};
-constexpr float kTop = 302, kBottom = 344, kWidth = 160;
+constexpr Choice kChoices[] = {{"LATER", UpdatePrompt::Action::Later},
+                               {"DOWNLOAD", UpdatePrompt::Action::Download},
+                               {"UPDATE NOW", UpdatePrompt::Action::Install},
+                               {"ARM64 NATIVE", UpdatePrompt::Action::InstallArm64}};
+constexpr float kTop = 302, kBottom = 344;
+// Three buttons keep their original layout; the optional fourth narrows all of them.
+float ChoiceWidth(int count) { return count > 3 ? 120.0f : 160.0f; }
+float ChoiceLeft(int index, int count) { return 64.0f + index * (count > 3 ? 126.0f : 176.0f); }
 }  // namespace
 
-void UpdatePrompt::Open(const std::string& currentVersion) {
+void UpdatePrompt::Open(const std::string& currentVersion, bool offerArm64) {
     open_ = true;
+    offerArm64_ = offerArm64;
     firstInput_ = true;
     pointer_ = {};
     cursor_ = 0;
     version_ = currentVersion;
     errorLines_.clear();
 }
+
+int UpdatePrompt::ChoiceCount() const { return !errorLines_.empty() ? 1 : offerArm64_ ? 4 : 3; }
 
 void UpdatePrompt::ShowError(const std::string& message) {
     Open({});
@@ -55,11 +61,11 @@ UpdatePrompt::Action UpdatePrompt::Update(const MenuInput& in) {
         return Action::Later;
     }
 
-    const int count = errorLines_.empty() ? 3 : 1;
+    const int count = ChoiceCount();
     int under = -1;
     if (in.pointer && in.py >= kTop && in.py < kBottom) {
         for (int i = 0; i < count; ++i)
-            if (in.px >= kChoices[i].left && in.px < kChoices[i].left + kWidth) under = i;
+            if (in.px >= ChoiceLeft(i, count) && in.px < ChoiceLeft(i, count) + ChoiceWidth(count)) under = i;
     }
     // A resting pointer on the opening frame must not replace the safe keyboard default.
     const bool aim = pointer_.Update(in.pointer, in.px, in.py, in.trigger);
@@ -95,14 +101,16 @@ void UpdatePrompt::ModernHud(game::WorldHud& hud) const {
         Text(hud, 64, 160, "CURRENT VERSION " + version_, .57f, device_ui::kMuted);
         Text(hud, 64, 198, "Update now closes the game and opens the updater.", .53f);
         Text(hud, 64, 221, "The game restarts with your saves, settings and packs.", .53f);
-        Text(hud, 64, 259, "Download opens the release page for manual installation.", .51f);
+        Text(hud, 64, offerArm64_ ? 244 : 259, "Download opens the release page for manual installation.", .51f);
+        if (offerArm64_) Text(hud, 64, 266, "ARM64 native switches to the faster Windows on ARM build.", .51f);
     }
-    for (int i = 0; i < (error ? 1 : 3); ++i) {
-        const float x = kChoices[i].left;
+    const int count = ChoiceCount();
+    for (int i = 0; i < count; ++i) {
+        const float x = ChoiceLeft(i, count);
         const bool selected = i == cursor_;
-        hud.menuPanels.push_back({x, kTop, x + kWidth, kBottom, selected ? 0xED8F2026u : 0xCD1B2326u});
+        hud.menuPanels.push_back({x, kTop, x + ChoiceWidth(count), kBottom, selected ? 0xED8F2026u : 0xCD1B2326u});
         if (selected) hud.menuPanels.push_back({x, kTop, x + 3, kBottom, 0xFFF0DBBD});
-        Text(hud, x + 14, kTop + 10, error ? "OK" : kChoices[i].label, .65f);
+        Text(hud, x + (count > 3 ? 10 : 14), kTop + (count > 3 ? 13 : 10), error ? "OK" : kChoices[i].label, count > 3 ? .5f : .65f);
     }
     Text(hud, 64, 360, error ? "ENTER / TRIGGER TO DISMISS" : "ARROWS TO CHOOSE   ENTER / TRIGGER TO SELECT   ESC FOR LATER",
          .42f, device_ui::kMuted);

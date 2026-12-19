@@ -1,9 +1,9 @@
 # Public native-port package: no original game data, settings, saves or asset packs.
-# Existing outputs are refused. Defaults to x64; -Architecture x86 keeps legacy downloads available.
+# Existing outputs are refused. Defaults to x64; -Architecture arm64 packages Windows on ARM; x86 keeps legacy downloads.
 [CmdletBinding()]
 param(
     [string]$Out = "build/dist",
-    [ValidateSet("x86", "x64")][string]$Architecture = "x64",
+    [ValidateSet("x86", "x64", "arm64")][string]$Architecture = "x64",
     [string]$Exe = "",
     [string]$SourceRoot = "",
     [string]$Python = "python"

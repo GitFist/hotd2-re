@@ -26,6 +26,18 @@ CMake downloads a pinned SDL3 release. Microsoft Detours is included as a submod
 git submodule update --init --recursive
 ```
 
+Windows on ARM builds need the Visual Studio **MSVC ARM64 build tools** component:
+
+```powershell
+cmake -S . -B build-arm64 -A ARM64 -DHOTD2_ALLOW_64BIT=ON
+cmake --build build-arm64 --config Release --target hotd2 play --parallel
+```
+
+ARM64 builds use the same game code as x64 (MSVC `/fp:precise`, no FMA contraction) so
+simulation results and netplay remain compatible with x64. NVIDIA/AMD/Intel vendor
+reconstruction and frame generation are x64-only and unavailable on ARM64; compare
+architectures with `tools/architecture_parity.py --x64 build-x64 --arm64 build-arm64 ...`.
+
 For an offline SDL3 build, add `-DFETCHCONTENT_SOURCE_DIR_SDL3=<path>` to the configure command, pointing to an extracted copy of the pinned SDL3 source.
 
 ## Run

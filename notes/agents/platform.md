@@ -163,6 +163,10 @@ call). (b) 1-LSB rounding in lit / fogged shading (driver shader compilers).
   **pixel-identical** to the 32-bit build and x64 world_test output is byte-identical (MSVC x64, SSE floats). Next:
   make 64-bit the norm for the port (keep 32-bit for the hook). ARM (Android / iOS clang) may contract a*b+c into FMA:
   build `src/game` with `-ffp-contract=off` and re-run world_test there, since the world logic is compared exactly.
+- **Windows ARM64**: `-A ARM64 -DHOTD2_ALLOW_64BIT=ON` (`HOTD2_ARM64`). MSVC ARM64 at `/fp:precise` (set explicitly for
+  all MSVC targets) does not contract a*b+c into fmadd; only `/fp:contract` does. `architecture_parity.py --x64 --arm64`
+  matched all 15 fixture-free cases byte-for-byte (horde, poses, render, blood, UDP...), so ARM64 shares x64's `kBuildId`.
+  Vendor SDKs (DLSS/FSR/XeSS) are rejected at configure time and their DLLs are not copied; DXC uses the arm64 redist.
 - **Shaders for Vulkan / Metal**: compile `hlsl_shaders.h` offline to SPIR-V (DXC `-spirv`, which the Windows SDK DXC
   lacks; Vulkan SDK or SDL_shadercross) and MSL (SDL_shadercross / SPIRV-Cross), check them in as generated sources
   (our shaders), select by `SDL_GetGPUShaderFormats` in `SdlGpuDevice::CreateShaders`. GLES devices without Vulkan

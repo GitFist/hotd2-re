@@ -21,8 +21,8 @@ function New-TestPe([string]$Architecture, [string]$Label) {
     $writer.Write([uint16]0x5a4d)
     $stream.Position = 60; $writer.Write([uint32]128)
     $stream.Position = 128; $writer.Write([uint32]0x4550)
-    $machine = if ($Architecture -eq 'x64') { 0x8664 } else { 0x14c }
-    $magic = if ($Architecture -eq 'x64') { 0x20b } else { 0x10b }
+    $machine = switch ($Architecture) { 'x64' { 0x8664 } 'arm64' { 0xaa64 } default { 0x14c } }
+    $magic = if ($Architecture -eq 'x86') { 0x10b } else { 0x20b }
     $writer.Write([uint16]$machine); $writer.Write([uint16]1)
     $stream.Position = 148; $writer.Write([uint16]240)
     $writer.Write([uint16]0x22); $writer.Write([uint16]$magic)
@@ -46,7 +46,7 @@ function New-Fixture([string]$Name, [string]$Architecture = 'x64', [switch]$Unch
     $assets = Join-Path $directory 'assets'
     $null = [IO.Directory]::CreateDirectory((Join-Path $root '.hotd2-update'))
     $null = [IO.Directory]::CreateDirectory($assets)
-    $label = if ($Architecture -eq 'x64') { '2026 10 24 A' } else { '2026 10 24 NS32 A' }
+    $label = if ($Architecture -eq 'x86') { '2026 10 24 NS32 A' } else { '2026 10 24 A' }
     $files = [ordered]@{
         'hotd2.exe' = New-TestPe $Architecture $label
         'scenes/st1_play.scene' = [Text.Encoding]::ASCII.GetBytes('new scene')
@@ -126,7 +126,7 @@ try {
     Assert ((Get-HotdHash (Join-Path $payload 'PACKAGE-MANIFEST.json')) -ceq (Get-BytesHash ([Convert]::FromBase64String($fixture.Index.manifestBase64)))) 'Manifest exact bytes changed.'
     Assert ((Get-HotdHash (Join-Path $payload 'SHA256SUMS.txt')) -ceq (Get-BytesHash ([Convert]::FromBase64String($fixture.Index.checksumsBase64)))) 'Checksum exact bytes changed.'
 
-    foreach ($architecture in @('x64', 'x86')) {
+    foreach ($architecture in @('x64', 'x86', 'arm64')) {
         $fixture = New-Fixture "success-$architecture" $architecture
         # Same-size corruption and an untrusted old inventory must not enable reuse.
         [IO.File]::WriteAllText((Join-Path $fixture.Root 'README.txt'), 'bad readme')
@@ -272,7 +272,7 @@ try {
         Assert (!$script:HotdVerifiedPayloads.ContainsKey((Join-Path $fixture.Stage 'hotd2re'))) "Rejected payload received a verification receipt: $case"
         Assert-Protected $fixture
     }
-    Write-Output 'update_files_test: passed (reuse, deduplication, x86/x64 installation, rollback, metadata and compressed-file rejection)'
+    Write-Output 'update_files_test: passed (reuse, deduplication, x86/x64/arm64 installation, rollback, metadata and compressed-file rejection)'
 } finally {
     $scratchFull = [IO.Path]::GetFullPath($script:Scratch)
     $tempFull = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'

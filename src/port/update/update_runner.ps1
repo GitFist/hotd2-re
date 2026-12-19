@@ -45,7 +45,7 @@ function Assert-UpdateDownloadUri([Uri]$Uri) {
         # Both selective files and the full client fallback belong exclusively
         # to the matching companion feed. Public complete packages are manual downloads.
         $tagPattern = '(?<tag>v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[a-z]{1,16})'
-        $companionPath = 'updates-' + $tagPattern + '/(?:hotd2re-win-(?:x64|x86)\.(?:zip|files\.json)(?:\.sha256)?|hotd2re-file-[0-9a-f]{64}\.gz)'
+        $companionPath = 'updates-' + $tagPattern + '/(?:hotd2re-win-(?:x64|x86|arm64)\.(?:zip|files\.json)(?:\.sha256)?|hotd2re-file-[0-9a-f]{64}\.gz)'
         $match = [regex]::Match($Uri.AbsolutePath, ('\A/GitFist/hotd2-re/releases/download/' + $companionPath + '\z'))
         $date = [datetime]::MinValue
         if (!$match.Success -or $Uri.Query -ne '' -or
@@ -98,7 +98,16 @@ function Read-UpdateRequest([string]$Path, [string]$SessionDirectory) {
         throw 'The game location could not be verified.'
     }
     # The executable can be absent during interrupted replacement; recovery must still work.
-    if ($request.recover -isnot [bool] -or $request.architecture -cnotin @('x64', 'x86') -or
+    # An architecture switch is only ever an explicit x64 -> ARM64 choice made in the game.
+    if (-not $request.PSObject.Properties['sourceArchitecture']) {
+        $request | Add-Member -NotePropertyName sourceArchitecture -NotePropertyValue $request.architecture
+    }
+    if ($request.sourceArchitecture -isnot [string] -or $request.architecture -isnot [string] -or
+        ($request.sourceArchitecture -cne $request.architecture -and
+         ($request.sourceArchitecture -cne 'x64' -or $request.architecture -cne 'arm64' -or $request.recover))) {
+        throw 'The update request is invalid.'
+    }
+    if ($request.recover -isnot [bool] -or $request.architecture -cnotin @('x64', 'x86', 'arm64') -or
         $request.tag -isnot [string] -or (-not $request.recover -and $request.tag -cnotmatch '\Av[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[a-z]{1,16}\z') -or
         [string]$request.parentPid -notmatch '\A[1-9][0-9]{0,9}\z' -or [long]$request.parentPid -gt [int]::MaxValue -or
         [string]$request.parentStartTime -notmatch '\A[1-9][0-9]{0,18}\z' -or $request.arguments -isnot [Array]) {
