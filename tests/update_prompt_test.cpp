@@ -90,6 +90,30 @@ void KeyboardChoices() {
     Check(prompt.Update(escape) == Action::Later && !prompt.IsOpen(), "Escape dismisses even with Update now selected");
 }
 
+void Arm64Choice() {
+    Prompt prompt;
+    prompt.Open("1.6");
+    game::WorldHud standard;
+    prompt.ModernHud(standard);
+    Check(std::none_of(standard.menuText.begin(), standard.menuText.end(), [](const auto& item) { return item.text == "ARM64 NATIVE"; }),
+          "x64 hosts never see the ARM64 switch");
+
+    struct Choice { const char* label; Action action; };
+    const Choice choices[] = {{"LATER", Action::Later}, {"DOWNLOAD", Action::Download},
+                              {"UPDATE NOW", Action::Install}, {"ARM64 NATIVE", Action::InstallArm64}};
+    for (const auto& choice : choices) {
+        prompt.Open("1.6", true);
+        game::WorldHud hud;
+        prompt.ModernHud(hud);
+        Check(prompt.Update(ClickButton(hud, choice.label)) == choice.action, choice.label);
+    }
+    prompt.Open("1.6", true);
+    Check(prompt.Update(Key(8)) == Action::Later, "Later stays the safe default when ARM64 is offered");
+    prompt.Open("1.6", true);
+    Check(prompt.Update(Key(0x40)) == Action::None && prompt.Update(Key(8)) == Action::InstallArm64,
+          "Left wraps to the explicit ARM64 switch");
+}
+
 void ErrorDismissal() {
     Prompt prompt;
     prompt.ShowError("UPDATE HELPER FAILED");
@@ -108,6 +132,7 @@ void ErrorDismissal() {
 int main() {
     PointerChoices();
     KeyboardChoices();
+    Arm64Choice();
     ErrorDismissal();
     std::puts("PASS in-game update choices, dismissal and keyboard navigation");
 }

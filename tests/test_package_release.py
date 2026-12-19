@@ -25,8 +25,9 @@ def fake_pe(path, architecture="x86", label=None, dll=False):
     data[:2] = b"MZ"
     struct.pack_into("<I", data, 0x3C, 128)
     data[128:132] = b"PE\0\0"
-    wide = architecture == "x64"
-    struct.pack_into("<HHIIIHH", data, 132, 0x8664 if wide else 0x14C, 1, 0, 0, 0, 240 if wide else 224, 0x102 | (0x2000 if dll else 0))
+    wide = architecture in ("x64", "arm64")
+    machine = {"x86": 0x14C, "x64": 0x8664, "arm64": 0xAA64}[architecture]
+    struct.pack_into("<HHIIIHH", data, 132, machine, 1, 0, 0, 0, 240 if wide else 224, 0x102 | (0x2000 if dll else 0))
     struct.pack_into("<H", data, 152, 0x20B if wide else 0x10B)
     if label:
         text = label.encode("ascii") + b"\0"
@@ -158,7 +159,9 @@ const char* const kBuildName = "2026 10 23 NS32 B";
 const char* const kReleaseVersion = "1.0";
 ''')
         game, game_manifest, _ = self.game_manifest()
-        for architecture, label, build_id in (("x64", "2026 10 23 B", 2026102302), ("x86", "2026 10 23 NS32 B", 2026102303)):
+        for architecture, label, build_id in (("x64", "2026 10 23 B", 2026102302), ("arm64", "2026 10 23 B", 2026102302),
+                                              ("x86", "2026 10 23 NS32 B", 2026102303)):
+            display = release.ARCHITECTURE_NAMES[architecture]
             exe = fake_pe(self.root / architecture / "hotd2.exe", architecture, label)
             exe.write_bytes(exe.read_bytes() + b"1.0\0")
             info = release.executable_info(exe, self.source, architecture)
@@ -168,7 +171,7 @@ const char* const kReleaseVersion = "1.0";
                     arguments = dict(game_dir=game, game_manifest=game_manifest) if kind == "complete" else {}
                     archive = self.package(kind=kind, architecture=architecture, exe=exe,
                                            out=self.root / f"release-{architecture}-{kind}", **arguments)
-                    expected_name = f"HOTD2RE-1.0-Windows-{architecture}.zip" if kind == "complete" else f"hotd2re-win-{architecture}.zip"
+                    expected_name = f"HOTD2RE-1.0-Windows-{display}.zip" if kind == "complete" else f"hotd2re-win-{architecture}.zip"
                     self.assertEqual(archive.name, expected_name)
                     self.assertEqual(archive.with_name(archive.name + ".sha256").read_text(),
                                      f"{release.sha256(archive)}  {expected_name}\n")
@@ -176,7 +179,9 @@ const char* const kReleaseVersion = "1.0";
                     manifest = json.loads((package / "PACKAGE-MANIFEST.json").read_bytes())
                     self.assertEqual(manifest["executable"]["releaseVersion"], "1.0")
                     self.assertEqual(manifest["executable"]["buildLabel"], label)
-                    self.assertIn(f"Release 1.0 (Windows {architecture}).", (package / "README.txt").read_text())
+                    self.assertIn(f"Release 1.0 (Windows {display}).", (package / "README.txt").read_text())
+                    self.assertRegex((package / "README.txt").read_text(), rf"Complete download: HOTD2RE-[0-9.]+-Windows-{display}\.zip")
+                    self.assertEqual(manifest["executable"]["architecture"], architecture)
                     self.assertIn(f"Release version: 1.0\nBuild label: {label}\n", (package / "BUILD.txt").read_text())
                     if kind == "public":
                         index = json.loads((archive.parent / f"hotd2re-win-{architecture}.files.json").read_bytes())
@@ -215,7 +220,7 @@ const char* const kReleaseVersion = "1.0";
         for name, kind in (("make_dist.ps1", "public"), ("make_complete_dist.ps1", "complete")):
             wrapper = wrappers / name
             wrapper.write_bytes((release.REPO / "tools" / name).read_bytes())
-            for architecture in (None, "x86"):
+            for architecture in (None, "x86", "arm64"):
                 with self.subTest(wrapper=name, architecture=architecture):
                     arguments = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(wrapper),
                                  "-Python", sys.executable, "-Out", str(self.root / "unused output")]
@@ -234,7 +239,7 @@ const char* const kReleaseVersion = "1.0";
         placeholder = self.root / "cli-result.zip"
         placeholder.write_bytes(b"fixture")
         for kind in ("public", "complete"):
-            for architecture in (None, "x86"):
+            for architecture in (None, "x86", "arm64"):
                 with self.subTest(kind=kind, architecture=architecture):
                     arguments = ["package_release.py", "--kind", kind]
                     if architecture:
@@ -243,7 +248,7 @@ const char* const kReleaseVersion = "1.0";
                         self.assertEqual(release.main(), 0)
                     selected = architecture or "x64"
                     self.assertEqual(stage.call_args.kwargs["architecture"], selected)
-                    build = "build-x64" if selected == "x64" else "build"
+                    build = {"x64": "build-x64", "x86": "build", "arm64": "build-arm64"}[selected]
                     self.assertEqual(stage.call_args.kwargs["exe"], release.REPO / build / "src/port/Release/hotd2.exe")
 
     def test_python_cli_forwards_explicit_typing_bank(self):

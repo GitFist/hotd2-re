@@ -21,7 +21,9 @@ import zlib
 import check_release_privacy
 
 REPO = Path(__file__).resolve().parent.parent
-MACHINES = {0x14C: ("x86", 0x10B, "PE32"), 0x8664: ("x64", 0x20B, "PE32+")}
+MACHINES = {0x14C: ("x86", 0x10B, "PE32"), 0x8664: ("x64", 0x20B, "PE32+"), 0xAA64: ("arm64", 0x20B, "PE32+")}
+ARCHITECTURE_NAMES = {"x86": "x86", "x64": "x64", "arm64": "ARM64"}
+DEFAULT_BUILDS = {"x86": "build", "x64": "build-x64", "arm64": "build-arm64"}
 RUNTIME_GROUPS = (
     (("nvngx_dlss.dll", "nvngx_dlssg.dll"), "vendor-licenses/nvidia", ("LICENSE.txt",), True),
     (("amd_fidelityfx_upscaler_dx12.dll", "amd_fidelityfx_framegeneration_dx12.dll"), "vendor-licenses/amd", ("license.md", "3rdpartynotice.md"), True),
@@ -87,7 +89,7 @@ def pe_info(path, *, dll=False):
         if machine not in MACHINES or not 1 <= sections <= 96 or not flags & 2 or bool(flags & 0x2000) != dll:
             raise ValueError(f"Unsupported PE machine or executable kind: {path.name}")
         architecture, magic, name = MACHINES[machine]
-        minimum = 112 if architecture == "x64" else 96
+        minimum = 96 if architecture == "x86" else 112
         if optional_size < minimum or offset + 24 + optional_size + sections * 40 > size:
             raise ValueError(f"Truncated PE optional/section header: {path.name}")
         optional = stream.read(optional_size)
@@ -154,7 +156,7 @@ def runtime_files(exe, architecture):
         if not present:
             continue
         if x64_only and architecture != "x64":
-            raise ValueError("Vendor reconstruction DLLs cannot be bundled with an x86 client")
+            raise ValueError(f"Vendor reconstruction DLLs cannot be bundled with an {architecture} client")
         if license_dir == "dxc-licenses" and len(present) != len(names):
             raise ValueError("DXC requires both dxcompiler.dll and dxil.dll")
         for binary in present:
@@ -171,11 +173,11 @@ def runtime_files(exe, architecture):
 def sdl_license(source_dir, exe):
     build_root = exe.parent.parent.parent.parent
     candidates = [build_root / "_deps/sdl3-src/LICENSE.txt", build_root / "_sdl3_src/LICENSE.txt"]
-    for build in ("build", "build-x64"):
+    for build in DEFAULT_BUILDS.values():
         candidates += [source_dir / build / "_deps/sdl3-src/LICENSE.txt", source_dir / build / "_sdl3_src/LICENSE.txt"]
     # Offline FetchContent builds can share an external SDL source checkout.
     # Read that exact configured path; no machine-specific fallback is assumed.
-    for configured_build in (build_root, source_dir / "build", source_dir / "build-x64"):
+    for configured_build in (build_root, *(source_dir / build for build in DEFAULT_BUILDS.values())):
         cache = configured_build / "CMakeCache.txt"
         if cache.is_file() and cache.stat().st_size < 4 * 1024 * 1024:
             for line in cache.read_text(encoding="utf-8-sig").splitlines():
@@ -557,8 +559,8 @@ def stage_package(*, kind, architecture, exe, source_dir, out, game_dir=None, ga
     else:
         (package_dir / "hotd2re_settings.ini").write_text("master=5\nmusic=5\nguns=5\nsfx=5\nattraction=5\ninput=mouse\nfullscreen=0\nscale=1\naspect=4:3\ncrt=0\nrender=1\nlobby=64.23.186.88:27020\n", encoding="ascii")
     release_version = info.get("releaseVersion", info["buildLabel"])
-    (package_dir / "README.txt").write_text(readme.replace("{{BUILD_LABEL}}", info["buildLabel"]).replace("{{RELEASE_VERSION}}", release_version).replace("{{ARCHITECTURE}}", architecture), encoding="utf-8")
-    (package_dir / "BUILD.txt").write_text(f"Native Windows {architecture} / {info['peFormat']} ({info['machine']})\nRelease version: {release_version}\nBuild label: {info['buildLabel']}\nSource base revision: {revision['baseRevision']} ({revision['status']})\nhotd2.exe SHA256: {info['sha256']}\nPackage kind: {kind}; original game data included: {kind == 'complete'}\n", encoding="ascii")
+    (package_dir / "README.txt").write_text(readme.replace("{{BUILD_LABEL}}", info["buildLabel"]).replace("{{RELEASE_VERSION}}", release_version).replace("{{ARCHITECTURE}}", ARCHITECTURE_NAMES[architecture]), encoding="utf-8")
+    (package_dir / "BUILD.txt").write_text(f"Native Windows {ARCHITECTURE_NAMES[architecture]} / {info['peFormat']} ({info['machine']})\nRelease version: {release_version}\nBuild label: {info['buildLabel']}\nSource base revision: {revision['baseRevision']} ({revision['status']})\nhotd2.exe SHA256: {info['sha256']}\nPackage kind: {kind}; original game data included: {kind == 'complete'}\n", encoding="ascii")
     (package_dir / "CREDITS.txt").write_text("Native code, SDL and shader notices are retained in LICENSE-native-code.txt (when supplied), LICENSE-SDL.txt and THIRD_PARTY_NOTICES.txt.\nOptional runtime license/notice trees accompany their DLLs.\nOriginal game data retains its respective rights and is not covered by the native code license.\n", encoding="ascii")
     metadata = dict(format=1, packageKind=kind, originalGameDataIncluded=kind == "complete", executable=info,
                     sourceAtPackaging=revision, optionalRuntimeDlls=[name for _, name in runtime if name.endswith(".dll")],
@@ -574,7 +576,7 @@ def stage_package(*, kind, architecture, exe, source_dir, out, game_dir=None, ga
     if kind == "public":
         write_file_assets(package_dir, out, info)
     if kind == "complete":
-        name = f"HOTD2RE-{info['releaseVersion']}-Windows-{architecture}.zip" if "releaseVersion" in info else "hotd2re-complete.zip"
+        name = f"HOTD2RE-{info['releaseVersion']}-Windows-{ARCHITECTURE_NAMES[architecture]}.zip" if "releaseVersion" in info else "hotd2re-complete.zip"
     else:
         name = f"hotd2re-win-{architecture}.zip"
     archive_path = out / name
@@ -590,7 +592,7 @@ def stage_package(*, kind, architecture, exe, source_dir, out, game_dir=None, ga
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kind", choices=("public", "complete"), required=True)
-    parser.add_argument("--architecture", choices=("x86", "x64"), default="x64")
+    parser.add_argument("--architecture", choices=tuple(DEFAULT_BUILDS), default="x64")
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--source-root", type=Path, default=REPO)
@@ -600,7 +602,7 @@ def main():
     parser.add_argument("--naomi-visuals", type=Path, help="complete packages only: runtime-pinned H2NVIS01 v2 bank")
     parser.add_argument("--naomi-audio", type=Path, help="complete packages only: runtime-pinned H2NAUDIO v1 bank")
     args = parser.parse_args()
-    default_build = "build-x64" if args.architecture == "x64" else "build"
+    default_build = DEFAULT_BUILDS[args.architecture]
     exe = args.exe or REPO / default_build / "src/port/Release/hotd2.exe"
     out = args.out or REPO / "build" / ("dist-complete-local" if args.kind == "complete" else "dist")
     resolve = lambda path: path if path is None or path.is_absolute() else REPO / path

@@ -2648,9 +2648,9 @@ int main(int argc, char** argv) {
                 if (guns) guns->BeginFrame();
                 if (action != play::UpdatePrompt::Action::None) {
                     if (trace) { printf("play: update prompt choice %d\n", int(action)); fflush(stdout); }
-                    if (action == play::UpdatePrompt::Action::Install) {
+                    if (action == play::UpdatePrompt::Action::Install || action == play::UpdatePrompt::Action::InstallArm64) {
                         std::string error;
-                        if (port::update::StartUpdate(availableUpdate, &error)) quit = true;
+                        if (port::update::StartUpdate(availableUpdate, &error, action == play::UpdatePrompt::Action::InstallArm64)) quit = true;
                         else updatePrompt.ShowError(error);
                     } else if (action == play::UpdatePrompt::Action::Download && !plat.OpenReleasePage()) {
                         updatePrompt.ShowError("Open this address in your browser: https://github.com/GitFist/hotd2-re/releases/latest");
@@ -2671,7 +2671,7 @@ int main(int argc, char** argv) {
                 // Wait for a local front-end screen so a late response cannot interrupt a match or online lobby.
                 if (sndDriver) sndDriver->OnActivate(false);
                 if (attractionDriver) attractionAudio.Update(*attractionDriver, sndTable, attract, false);
-                updatePrompt.Open(kReleaseVersion);
+                updatePrompt.Open(kReleaseVersion, port::update::NativeArm64Available());
                 if (trace) { printf("play: update prompt opened\n"); fflush(stdout); }
                 scoreDisplay.ResetSequence();
                 typed.clear();

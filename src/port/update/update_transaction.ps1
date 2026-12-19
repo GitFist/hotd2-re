@@ -94,9 +94,9 @@ function Assert-HotdPe([string]$Path, [string]$Architecture, [bool]$Dll = $false
         $optionalSize = $reader.ReadUInt16()
         $flags = $reader.ReadUInt16()
         $magic = $reader.ReadUInt16()
-        $wantedMachine = if ($Architecture -eq 'x64') { 0x8664 } else { 0x14c }
-        $wantedMagic = if ($Architecture -eq 'x64') { 0x20b } else { 0x10b }
-        $minimum = if ($Architecture -eq 'x64') { 112 } else { 96 }
+        $wantedMachine = switch -CaseSensitive ($Architecture) { 'x64' { 0x8664 } 'arm64' { 0xaa64 } 'x86' { 0x14c } default { throw 'Invalid release architecture.' } }
+        $wantedMagic = if ($Architecture -ceq 'x86') { 0x10b } else { 0x20b }
+        $minimum = if ($Architecture -ceq 'x86') { 96 } else { 112 }
         if ($machine -ne $wantedMachine -or $magic -ne $wantedMagic -or $sections -lt 1 -or $sections -gt 96 -or
             ($flags -band 2) -eq 0 -or (($flags -band 0x2000) -ne 0) -ne $Dll -or $optionalSize -lt $minimum -or
             $offset + 24 + $optionalSize + $sections * 40 -gt $stream.Length) { throw 'Executable architecture or PE headers are invalid.' }
@@ -119,7 +119,7 @@ function Test-HotdBuildLabel([string]$Path, [string]$Label) {
 }
 
 function Assert-HotdManifestIdentity($Manifest, [string]$Architecture, [string]$Tag) {
-    if ($Architecture -notin @('x64', 'x86') -or $Tag -cnotmatch '^v(\d{4})\.(\d{2})\.(\d{2})-([a-z]{1,16})$') {
+    if ($Architecture -cnotin @('x64', 'x86', 'arm64') -or $Tag -cnotmatch '^v(\d{4})\.(\d{2})\.(\d{2})-([a-z]{1,16})$') {
         throw 'Invalid release architecture or version.'
     }
     $year = $Matches[1]; $month = $Matches[2]; $day = $Matches[3]; $revision = $Matches[4].ToUpperInvariant()

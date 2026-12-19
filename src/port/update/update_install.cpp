@@ -86,7 +86,7 @@ void RemoveSession(const fs::path& session) {
     RemoveDirectoryW(session.c_str());
 }
 
-bool Launch(bool recover, const std::string& tag, std::string* error) {
+bool Launch(bool recover, const std::string& tag, const char* target, std::string* error) {
     fs::path session;
     try {
         const auto exe = Executable();
@@ -112,7 +112,7 @@ bool Launch(bool recover, const std::string& tag, std::string* error) {
             throw std::runtime_error("The updater could not identify the running game.");
         const auto creationTime = (static_cast<unsigned long long>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
         std::string request = "{\"root\":" + JsonString(root.wstring()) + ",\"tag\":\"" + tag +
-            "\",\"architecture\":\"" + (sizeof(void*) == 8 ? "x64" : "x86") +
+            "\",\"architecture\":\"" + target + "\",\"sourceArchitecture\":\"" + ClientArchitecture() +
             "\",\"parentPid\":" + std::to_string(GetCurrentProcessId()) +
             ",\"parentStartTime\":\"" + std::to_string(creationTime) +
             "\",\"executable\":" + JsonString(exe.wstring()) +
@@ -187,15 +187,43 @@ std::wstring QuoteWindowsArgument(const std::wstring& argument) {
 }
 #endif
 
-bool StartUpdate(const std::string& tag, std::string* error) {
+const char* ClientArchitecture() {
+#if defined(_M_ARM64) || defined(__aarch64__)
+    return "arm64";
+#elif defined(_M_X64) || defined(__x86_64__)
+    return "x64";
+#else
+    return "x86";
+#endif
+}
+
+bool NativeArm64Available() {
+#if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
+    // IsWow64Process2 is absent before Windows 10 1709; such systems never run ARM64 builds.
+    using Query = BOOL(WINAPI*)(HANDLE, USHORT*, USHORT*);
+    const auto query = reinterpret_cast<Query>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2")));
+    USHORT process = 0, native = 0;
+    return query && query(GetCurrentProcess(), &process, &native) && native == IMAGE_FILE_MACHINE_ARM64;
+#else
+    return false;
+#endif
+}
+
+bool StartUpdate(const std::string& tag, std::string* error, bool switchToArm64) {
 #ifdef _WIN32
     if (AvailableRelease("2000 01 01 A", "https://github.com/GitFist/hotd2-re/releases/tag/" + tag) != tag || tag.empty()) {
         if (error) *error = "This release cannot be installed automatically.";
         return false;
     }
-    return Launch(false, tag, error);
+    if (switchToArm64 && !NativeArm64Available()) {
+        if (error) *error = "The ARM64 version needs Windows on ARM.";
+        return false;
+    }
+    return Launch(false, tag, switchToArm64 ? "arm64" : ClientArchitecture(), error);
 #else
     (void)tag;
+    (void)switchToArm64;
     if (error) *error = "Automatic installation is only available on Windows.";
     return false;
 #endif
@@ -207,7 +235,7 @@ Recovery RecoverInterruptedUpdate(std::string* error) {
         const auto pending = Executable().parent_path() / L".hotd2-update/transaction.json";
         if (!fs::exists(pending)) return Recovery::None;
         CheckPath(pending);
-        return Launch(true, {}, error) ? Recovery::Started : Recovery::Failed;
+        return Launch(true, {}, ClientArchitecture(), error) ? Recovery::Started : Recovery::Failed;
     } catch (const std::exception& ex) {
         if (error) *error = ex.what();
         return Recovery::Failed;

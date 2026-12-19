@@ -11,11 +11,11 @@
 
 # Release distribution
 
-- Publish exactly one complete Windows x64 ZIP on the main release page. The user accepted a one-time manual migration instead of retaining legacy client ZIPs/checksums there. Do not republish x86 compatibility downloads or expose updater assets on the main release.
+- Publish exactly one complete Windows x64 ZIP and one complete Windows ARM64 ZIP on the main release page. The user accepted a one-time manual migration instead of retaining legacy client ZIPs/checksums there. Do not republish x86 compatibility downloads or expose updater assets on the main release.
 - Version 1.1 is the clean-distribution baseline. Older/date-only and x86 clients require a manual x64 installation. Version 1.0 x64 can reach 1.1 through selective updates, but needs manual installation if that path fails; its old public ZIP fallback is retired.
-- Publish the x64 selective-update index, its checksum, content-addressed gzip files, and the client-only full fallback ZIP plus checksum in `updates-<date-tag>`. The fallback must be `packageKind=public`, without original game data. Mark the companion release prerelease and never latest; verify all assets before making the main release latest.
-- Keep checksum verification and transactional recovery. Never silently replace an x86 installation with x64. Preserve existing historical companion releases for their remaining references.
-- Promote the versioned complete x64 ZIP in the release title/body and README. Keep its generated checksum locally; GitHub provides its asset digest, so it needs no separate main-page checksum download.
+- Publish the x64 and ARM64 selective-update indexes, their checksums, content-addressed gzip files, and the client-only full fallback ZIPs plus checksums in `updates-<date-tag>`. The fallback must be `packageKind=public`, without original game data. Mark the companion release prerelease and never latest; verify all assets before making the main release latest.
+- Keep checksum verification and transactional recovery. Never silently replace an x86 installation with x64, or switch between x64 and ARM64; an x64 client on Windows on ARM only switches to ARM64 when the player chooses ARM64 NATIVE in the update prompt. Preserve existing historical companion releases for their remaining references.
+- Promote the versioned complete x64 ZIP (and the ARM64 ZIP for Windows on ARM) in the release title/body and README. Keep its generated checksum locally; GitHub provides its asset digest, so it needs no separate main-page checksum download.
 
 # Project descriptions
 

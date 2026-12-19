@@ -25,7 +25,9 @@ saves, rejoin tickets, texture packs, debug symbols or arbitrary sibling DLLs.
 
 Packaging defaults to x64. The default executable is
 `build-x64/src/port/Release/hotd2.exe`, or `build/src/port/Release/hotd2.exe`
-when explicitly selecting x86 for development. New releases publish x64 only.
+when explicitly selecting x86 for development, or `build-arm64/src/port/Release/hotd2.exe`
+for `-Architecture arm64`. New releases publish x64 and ARM64. ARM64 packages never
+contain vendor upscaler/frame-generation DLLs (those SDKs are x64-only).
 To select a completed build explicitly:
 
 ```powershell
@@ -85,13 +87,15 @@ assets. The index embeds the exact package metadata and describes the compressed
 size and SHA-256 of each payload file. Gzip output is deterministic; identical
 file contents share one asset. Complete packages do not emit these assets.
 
-The public release has exactly one complete x64 download, named
-`HOTD2RE-<version>-Windows-x64.zip`. Keep its generated checksum locally rather
-than adding another public download; GitHub reports the uploaded asset's digest.
+The public release has one complete x64 download, named
+`HOTD2RE-<version>-Windows-x64.zip`, and one complete ARM64 download, named
+`HOTD2RE-<version>-Windows-ARM64.zip`. Keep their generated checksums locally rather
+than adding more public downloads; GitHub reports each uploaded asset's digest.
 Do not publish client-only ZIPs or checksum sidecars on the main release.
 
-Upload the x64 index, its sidecar and every unique gzip asset, plus
-`hotd2re-win-x64.zip` and its checksum sidecar for full-download fallback, to
+Upload the x64 and ARM64 indexes, their sidecars and every unique gzip asset, plus
+`hotd2re-win-x64.zip`, `hotd2re-win-arm64.zip` and their checksum sidecars for
+full-download fallback, to
 the matching `updates-<date-tag>` companion release, for example
 `updates-v2026.10.24-d`. Mark this release **prerelease** and **not latest**.
 Asset names are flat on GitHub: upload the files, not the `file-assets` directory.
@@ -103,6 +107,10 @@ or x86 clients. Version 1.0 x64 can reach 1.1 through its selective feed, but it
 old public ZIP fallback is no longer available. Explain the manual-install path
 in release notes. Preserve previous companion releases. Never supply an x64
 package to an x86 updater or republish the same version with different bytes.
+An x64 client running on Windows on ARM offers an extra **ARM64 NATIVE** choice in
+its update prompt; only that explicit choice requests the ARM64 companion assets
+(`sourceArchitecture=x64`, `architecture=arm64`). Every other request, including
+recovery, keeps the installed architecture.
 The companion fallback is a client-only public package, not the complete ZIP;
 the installer rejects original game data in automatic update payloads.
 

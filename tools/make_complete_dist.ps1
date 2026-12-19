@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory=$true)][string]$GameDir,
     [string]$GameManifest = "",
     [string]$Out = "build/dist-complete-local",
-    [ValidateSet("x86", "x64")][string]$Architecture = "x64",
+    [ValidateSet("x86", "x64", "arm64")][string]$Architecture = "x64",
     [string]$Exe = "",
     [string]$SourceRoot = "",
     [string]$Python = "python"

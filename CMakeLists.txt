@@ -5,6 +5,17 @@ option(HOTD2_ALLOW_64BIT "Experimental: allow a 64-bit build (port / tests only,
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT HOTD2_ALLOW_64BIT)
   message(FATAL_ERROR "hotd2-re must be built as 32-bit: cmake -A Win32 ...")
 endif()
+# Windows on ARM: cmake -A ARM64 -DHOTD2_ALLOW_64BIT=ON (port / tests only, like x64).
+if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^(ARM64|arm64|aarch64)$" OR CMAKE_GENERATOR_PLATFORM MATCHES "^(ARM64|arm64)$")
+  set(HOTD2_ARM64 ON)
+else()
+  set(HOTD2_ARM64 OFF)
+endif()
+if(MSVC)
+  # Netplay lockstep needs identical simulation results on x86, x64 and ARM64:
+  # keep IEEE semantics and never contract a*b+c into FMA (/fp:contract, /fp:fast).
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/fp:precise>)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

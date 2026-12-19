@@ -81,7 +81,7 @@ Open **Options > Game Options > Wii Remotes** or **Pause > Wii Remotes** to conn
 
 ## Development
 
-HOTD2RE uses C++20 and SDL3, with Direct3D 11, SDL GPU and optional native Direct3D 12 rendering. Windows x86 and x64 builds are supported; advanced vendor reconstruction/frame generation requires the x64 build and compatible hardware.
+HOTD2RE uses C++20 and SDL3, with Direct3D 11, SDL GPU and optional native Direct3D 12 rendering. Windows x86, x64 and ARM64 builds are supported; advanced vendor reconstruction/frame generation requires the x64 build and compatible hardware.
 
 - [Build and test guide](docs/DEVELOPMENT.md)
 - [Lobby server setup](server/lobby/README.md)

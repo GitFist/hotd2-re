@@ -42,6 +42,8 @@ try {
         'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-win-x86.zip.sha256',
         'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-win-x64.files.json',
         'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-win-x86.files.json.sha256',
+        'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-win-arm64.files.json',
+        'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-win-arm64.zip.sha256',
         ('https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-file-' + ('a' * 64) + '.gz'),
         'https://release-assets.githubusercontent.com/github-production-release-asset/asset?sig=example',
         'https://objects.githubusercontent.com/path',
@@ -63,6 +65,8 @@ try {
         'https://github.com/GitFist/hotd2-re/releases/download/v2026.10.24-d/hotd2re-win-x64.zip',
         'https://github.com/GitFist/hotd2-re/releases/download/v2026.10.24-d/hotd2re-win-x86.zip.sha256',
         'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-complete.zip',
+        'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.10.24-d/hotd2re-win-ARM64.zip',
+        'https://github.com/GitFist/hotd2-re/releases/download/v2026.10.24-d/hotd2re-win-arm64.zip',
         'https://github.com/GitFist/hotd2-re/releases/download/updates-v2026.02.30-d/hotd2re-win-x64.zip',
         'https://github.com/GitFist/hotd2-re/releases/download/updates-updates-v2026.10.24-c/hotd2re-win-x64.files.json',
         'https://github.com/GitFist/hotd2-re/releases/download/updates-2026.10.24-c/hotd2re-win-x64.files.json',
@@ -170,7 +174,22 @@ while ($true) { Start-Sleep -Seconds 1 }
         $request.tag = $tag; Save-Request
         Reject { Read-UpdateRequest $requestPath $session } 'request requires the official public date tag'
     }
-    $request.tag = 'v2026.10.23-a'; $request.executable = $probe; Save-Request
+    $request.tag = 'v2026.10.23-a'
+    foreach ($case in @(@('x64', 'arm64', $false, $true), @('arm64', 'arm64', $false, $true), @('x86', 'x86', $false, $true),
+                        @('arm64', 'x64', $false, $false), @('x86', 'x64', $false, $false), @('x86', 'arm64', $false, $false),
+                        @('x64', 'arm64', $true, $false), @('x64', 'ARM64', $false, $false))) {
+        $request | Add-Member -Force -NotePropertyName sourceArchitecture -NotePropertyValue $case[0]
+        $request.architecture = $case[1]; $request.recover = $case[2]
+        if ($case[2]) { $request.tag = '' } else { $request.tag = 'v2026.10.23-a' }
+        Save-Request
+        if ($case[3]) { Check ((Read-UpdateRequest $requestPath $session).architecture -ceq $case[1]) "architecture $($case[0]) -> $($case[1]) accepted" }
+        else { Reject { Read-UpdateRequest $requestPath $session } "architecture $($case[0]) -> $($case[1]) recover=$($case[2]) rejected" }
+    }
+    $request.PSObject.Properties.Remove('sourceArchitecture')
+    $request.architecture = 'x64'; $request.recover = $false; $request.tag = 'v2026.10.23-a'
+    Save-Request
+    Check ((Read-UpdateRequest $requestPath $session).sourceArchitecture -ceq 'x64') 'older requests keep their installed architecture'
+    $request.executable = $probe; Save-Request
     Reject { Read-UpdateRequest $requestPath $session } 'executable outside installation rejected'
     $request.executable = Join-Path $root 'hotd2.exe'; Save-Request
 

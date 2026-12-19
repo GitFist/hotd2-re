@@ -1,4 +1,4 @@
-"""Compare current x86/x64 gameplay transcripts and native saves using local fixtures.
+"""Compare current x86/x64/ARM64 gameplay transcripts and native saves using local fixtures.
 
 Original scene captures remain read-only. Passing this checks architecture parity,
 not perfect agreement with the original captures: existing capture mismatches are
@@ -77,11 +77,24 @@ def cases(game, fixtures):
     return core, capture
 
 
+def builds(args):
+    chosen = [(arch, path) for arch, path in (("x86", args.x86), ("x64", args.x64), ("arm64", args.arm64)) if path]
+    if len(chosen) < 2:
+        raise ValueError("Pass at least two of --x86, --x64 and --arm64")
+    return chosen
+
+
+def missing_inputs(case_args):
+    return [str(x) for x in case_args if isinstance(x, Path) and not x.exists()]
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
 def run(args):
+    archs = builds(args)
+    reference = archs[0][0]
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     core, capture = cases(args.game.resolve(), args.fixtures.resolve())
@@ -97,9 +110,15 @@ def run(args):
         previous=out/"report.json"
         if previous.exists():
             report=json.loads(previous.read_text())
+    report.setdefault("skipped", [])
     for name, tool, case_args in selected:
+        missing = missing_inputs(case_args)
+        if missing and args.skip_missing:
+            report["skipped"].append({"name": name, "missing": missing})
+            print(f"SKIP {name}: missing {', '.join(missing)}", flush=True)
+            continue
         item = {"name": name, "runs": {}}
-        for arch, build in (("x86", args.x86), ("x64", args.x64)):
+        for arch, build in archs:
             folder = out / name / arch
             folder.mkdir(parents=True, exist_ok=True)
             native = folder / "native-save.bin"
@@ -131,13 +150,18 @@ def run(args):
                         "save_sha256": digest(native.read_bytes()) if native.exists() else None}
             item["runs"][arch] = run_info
             print(f"{name} {arch}: exit {result.returncode}, {run_info['seconds']}s", flush=True)
-        a, b = item["runs"]["x86"], item["runs"]["x64"]
-        item["passed"] = (a["exit"] == b["exit"] == 0 and a["transcript_sha256"] == b["transcript_sha256"]
-                          and a["save_sha256"] == b["save_sha256"])
-        if not item["passed"]:
-            left = (out / name / "x86/comparable.txt").read_text(errors="replace").splitlines(True)
-            right = (out / name / "x64/comparable.txt").read_text(errors="replace").splitlines(True)
-            (out / name / "difference.diff").write_text("".join(difflib.unified_diff(left, right, fromfile="x86", tofile="x64")))
+        a = item["runs"][reference]
+        item["passed"] = True
+        for arch, _ in archs[1:]:
+            b = item["runs"][arch]
+            same = (a["exit"] == b["exit"] == 0 and a["transcript_sha256"] == b["transcript_sha256"]
+                    and a["save_sha256"] == b["save_sha256"])
+            item["passed"] = item["passed"] and same
+            if not same:
+                left = (out / name / reference / "comparable.txt").read_text(errors="replace").splitlines(True)
+                right = (out / name / arch / "comparable.txt").read_text(errors="replace").splitlines(True)
+                (out / name / f"difference-{reference}-{arch}.diff").write_text(
+                    "".join(difflib.unified_diff(left, right, fromfile=reference, tofile=arch)))
         report["cases"].append(item)
         report["passed"] = all(case["passed"] for case in report["cases"])
         (out / "report.json").write_text(json.dumps(report, indent=2))
@@ -148,7 +172,7 @@ def run(args):
         spec.loader.exec_module(room)
         room.REPO = args.fixtures.resolve().parent  # only game/scene fixture paths; service code stays this checkout's.
         hashes = {}
-        for arch, build in (("x86", args.x86), ("x64", args.x64)):
+        for arch, build in archs:
             try:
                 result = room.run(build.resolve() / "src/port/Release/play.exe", night_shift=True)
             except BaseException as error:
@@ -158,22 +182,27 @@ def run(args):
                 raise
             hashes[arch] = result
         report["local_netplay"] = hashes
-        report["passed"] = all(case["passed"] for case in report["cases"]) and hashes["x86"]["hash"] == hashes["x64"]["hash"]
+        report["passed"] = (all(case["passed"] for case in report["cases"])
+                            and len({hashes[arch]["hash"] for arch, _ in archs}) == 1)
         (out / "report.json").write_text(json.dumps(report, indent=2))
+    report.setdefault("passed", bool(report["cases"]))
+    (out / "report.json").write_text(json.dumps(report, indent=2))
     print(f"{'PASS' if report['passed'] else 'FAIL'} {len(report['cases'])} paired current-source cases; {out / 'report.json'}", flush=True)
     return 0 if report["passed"] else 1
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--x86", type=Path, required=True, help="current Win32 build folder")
-    parser.add_argument("--x64", type=Path, required=True, help="current x64 build folder")
+    parser.add_argument("--x86", type=Path, help="current Win32 build folder")
+    parser.add_argument("--x64", type=Path, help="current x64 build folder")
+    parser.add_argument("--arm64", type=Path, help="current ARM64 build folder")
     parser.add_argument("--game", type=Path, required=True)
     parser.add_argument("--fixtures", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--group", choices=("core", "captures", "all"), default="all")
     parser.add_argument("--case", help="optional case-name regular expression")
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--skip-missing", action="store_true", help="record cases whose fixture files are absent as skipped")
     parser.add_argument("--netplay", action="store_true", help="also run same-architecture real client pairs through a local service")
     parser.add_argument("--netplay-only", action="store_true", help="retain a previous capture report and rerun only local client pairs")
     raise SystemExit(run(parser.parse_args()))
