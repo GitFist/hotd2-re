@@ -32,6 +32,11 @@ int main() {
     Require(play::SplitOriginalPrompt(hud,parent,prompt) && parent.nightShiftPage==0 && parent.menuPanels.size()==1 &&
             parent.menuText.size()==1 && prompt.menuPanels.size()==2 && prompt.menuText.size()==2,
             "prompt composition separates its veil, window and text from parent logos/sidebar");
+    hud.menuText[1].text="ARCADE MODE";
+    Require(play::SplitOriginalPrompt(hud,parent,prompt) && parent.nightShiftPage==0 && parent.menuPanels.size()==1 &&
+            parent.menuText.size()==1 && parent.menuText[0].text=="ORIGINAL" && prompt.menuPanels.size()==2 &&
+            prompt.menuText.size()==2 && prompt.menuText[0].text=="ARCADE MODE",
+            "Arcade prompt separates its veil, window and text from the parent menu");
     std::vector<port::ModelRenderer::SpriteDraw> draws(1);
     draws[0].depth=.00001f;hud.menuSwitching=true;hud.menuSwitchFade=.5f;
     play::AppendMenuGameFade(hud,draws);

@@ -49,7 +49,9 @@ bool SplitOriginalPrompt(const game::WorldHud& hud,game::WorldHud& parent,game::
     const auto panel=std::find_if(hud.menuPanels.begin(),hud.menuPanels.end(),[](const auto& p){
         return p.left==0 && p.top==0 && p.right==640 && p.bottom==480 && p.color==0xA8000000u;
     });
-    const auto text=std::find_if(hud.menuText.begin(),hud.menuText.end(),[](const auto& t){return t.text=="ORIGINAL MODE";});
+    const auto text=std::find_if(hud.menuText.begin(),hud.menuText.end(),[](const auto& t){
+        return t.text=="ORIGINAL MODE" || t.text=="ARCADE MODE";
+    });
     if(panel==hud.menuPanels.end() || text==hud.menuText.end())return false;
     parent.nightShiftPage=0;parent.typingHome=hud.typingHome;parent.nightShiftRow=0;
     parent.menuPanels.assign(hud.menuPanels.begin(),panel);parent.menuText.assign(hud.menuText.begin(),text);
