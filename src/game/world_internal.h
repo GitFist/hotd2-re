@@ -1262,6 +1262,7 @@ struct World::Impl : public EventHost, public CrtRand::Observer {
         bool typingHome = false, menuSwitchTargetTyping = false;
         int menuSwitchAge = -1;
         bool typingOptionsLoaded = false;
+        bool typingSettingsRead = false;  // .typing.ini read without the Typing menu's progression reset
         int typingSoundEffect = 0, typingSoundMusic = 0;
         int nightShiftAimX = -1, nightShiftAimY = -1;
         struct Recording { uint32_t id; std::string name; };

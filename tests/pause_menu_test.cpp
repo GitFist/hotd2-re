@@ -299,6 +299,7 @@ int main() {
         Check(defaults.Save(path) && restored.Load(path) && restored.master == 5 && restored.music == 5 &&
                   restored.guns == 5 && restored.sfx == 5 && restored.attraction == 5,
               "all five audio defaults survive saving and reopening settings");
+        Check(defaults.input == "mouse" && restored.input == "mouse", "mouse is the default input and survives saving");
     }
     {  // A retired pack selection cannot return as a hidden player setting.
         FILE* f = fopen(path.c_str(), "w");
@@ -382,15 +383,18 @@ int main() {
           "legacy exclusive preference survives a windowed settings round trip "
           "without changing the displayed mode");
     play::Settings c;
-    Check(!c.Load(path + ".missing") && c == play::Settings{}, "missing file keeps the defaults");
+    Check(!c.Load(path + ".missing") && c == play::Settings{} && c.input == "mouse", "missing file keeps the mouse default");
     {  // an old file without display keys keeps the display defaults
         FILE* f = fopen(path.c_str(), "w");
         fputs("music=3\nguns=7\nsfx=0\n", f);
         fclose(f);
         play::Settings d;
-        Check(d.Load(path) && d.music == 3 && d.guns == 7 && d.sfx == 0 && d.master == 5 && d.attraction == 5 &&
+        Check(d.Load(path) && d.input == "mouse" && d.music == 3 && d.guns == 7 && d.sfx == 0 && d.master == 5 && d.attraction == 5 &&
                   d.display == play::DisplaySettings{},
-              "old settings file keeps saved categories and defaults missing master and attraction to five");
+              "old settings keep saved categories and default input to mouse");
+        d.input = "raw";
+        play::Settings saved;
+        Check(d.Save(path) && saved.Load(path) && saved.input == "raw", "explicit light gun input remains selected");
     }
     {
         FILE* f = fopen(path.c_str(), "w");

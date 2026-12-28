@@ -82,27 +82,14 @@ bool TypingSettings(World::Impl& w, bool save) {
     auto& o = w.cfg.typingOptions;
     if (save) {
         std::ofstream out(path);
-        if (out) out << "difficulty=" << int(o.difficulty) << "\nlife=" << o.startingLives
-                     << "\ncontinue=" << o.continues << "\nword_size=" << int(o.wordSize)
-                     << "\nkeyboard=" << int(o.keyboard) << '\n';
+        if (out) out << SerializeTypingSettings(o);
         out.close();
         return bool(out);
     }
+    w.front.typingSettingsRead = true;
     std::ifstream in(path);
-    std::string line;
-    while (std::getline(in,line)) {
-        const auto equal = line.find('=');
-        if (equal == std::string::npos) continue;
-        int value = -1;
-        try { value = std::stoi(line.substr(equal+1)); } catch (...) { continue; }
-        const auto key = line.substr(0,equal);
-        if (key == "difficulty") o.difficulty = TypingDifficulty(std::clamp(value,0,4));
-        else if (key == "life" && (value == 1 || value == 3 || value == 5)) o.startingLives = value;
-        else if (key == "continue" && (value == -1 || value == 0 || value == 3 || value == 5 || value == 9)) o.continues = value<0?0:value;
-        else if (key == "word_size") o.wordSize = value == 1 ? TypingWordSize::Large : TypingWordSize::Normal;
-        else if (key == "keyboard") o.keyboard = value == 0 ? TypingKeyboard::US : TypingKeyboard::UK;
-        // The retired blood toggle must not survive as an invisible preference.
-    }
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    ParseTypingSettings(text, o);
     return true;
 }
 void Confirm(World::Impl& w,int action) {
@@ -233,7 +220,7 @@ void TypingOptionsPage(World::Impl& w) {
         case 1: o.startingLives = cycle(lives,o.startingLives,change); break;
         case 2: o.continues = cycle(continues,o.continues,change); break;
         case 3: o.wordSize = o.wordSize == TypingWordSize::Normal ? TypingWordSize::Large : TypingWordSize::Normal; break;
-        case 4: o.keyboard = o.keyboard == TypingKeyboard::US ? TypingKeyboard::UK : TypingKeyboard::US; break;
+        case 4: o.keyboard = TypingKeyboardStep(o.keyboard, change); break;
         default: break;
         }
         TypingSettings(w,true);
@@ -241,7 +228,7 @@ void TypingOptionsPage(World::Impl& w) {
     static constexpr const char* difficulties[] = {"VERY EASY","EASY","NORMAL","HARD","VERY HARD"};
     const std::string values[] = {difficulties[std::clamp(int(o.difficulty),0,4)],std::to_string(o.startingLives),
         o.continues==0?"UNLIMITED":std::to_string(o.continues),o.wordSize == TypingWordSize::Large ? "LARGE" : "NORMAL",
-        o.keyboard == TypingKeyboard::US ? "US" : "UK"};
+        TypingKeyboardName(o.keyboard)};
     const char* names[] = {"DIFFICULTY","LIFE","CONTINUES","WORD SIZE","KEYBOARD TYPE"};
     Panel(w,0,0,640,480,0xA8000000);
     Panel(w,84,84,556,416,0xF20C1114);
@@ -571,6 +558,38 @@ void LoadTypingMenuSettings(World::Impl& w) {
     }
 }
 bool SaveTypingMenuSettings(World::Impl& w) { return TypingSettings(w, true); }
+// The keyboard is a local device preference: never disturb the in-memory rules (a network room can override them)
+// and never persist anything but the keyboard from here.
+TypingKeyboard TypingKeyboardSetting(World::Impl& w) {
+    if (!w.front.typingSettingsRead) {
+        w.front.typingSettingsRead = true;
+        if (!w.cfg.savePath.empty()) {
+            TypingRulesOptions stored = w.cfg.typingOptions;
+            std::ifstream in(w.cfg.savePath+".typing.ini");
+            ParseTypingSettings(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), stored);
+            w.cfg.typingOptions.keyboard = stored.keyboard;
+        }
+    }
+    return w.cfg.typingOptions.keyboard;
+}
+bool SetTypingKeyboardSetting(World::Impl& w, TypingKeyboard keyboard) {
+    if (TypingKeyboardSetting(w) == keyboard) return true;
+    if (!w.cfg.savePath.empty()) {
+        const std::string path = w.cfg.savePath+".typing.ini";
+        TypingRulesOptions stored = w.cfg.typingOptions;
+        {
+            std::ifstream in(path);
+            ParseTypingSettings(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), stored);
+        }
+        stored.keyboard = keyboard;
+        std::ofstream out(path);
+        if (out) out << SerializeTypingSettings(stored);
+        out.close();
+        if (!out) return false;
+    }
+    w.cfg.typingOptions.keyboard = keyboard;
+    return true;
+}
 
 void NightShiftMenuFrame(World::Impl& w) {
     auto& f=w.front;

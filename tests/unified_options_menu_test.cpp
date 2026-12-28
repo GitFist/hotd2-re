@@ -340,6 +340,19 @@ void ValuesAndActions() {
                 "device action opens the intended page once");
         Require(sounds == std::vector<uint32_t>{game::kOptionSelectSound}, "opening a device page plays one select 74");
     }
+    menu.FocusRow(Menu::kKeyboardLayout);
+    Require(menu.OptionValuesState().keyboardLayout == game::TypingKeyboard::Auto &&
+                Menu::Label(Menu::kKeyboardLayout) == std::string("Typing Keyboard"),
+            "Devices shows the typing keyboard layout, Auto by default");
+    press(0x80);
+    Require(menu.TakeOptionChange(&change) && change.keyboardLayout == game::TypingKeyboard::US &&
+                sounds == std::vector<uint32_t>{game::kOptionSelectSound},
+            "typing keyboard stays editable during a run and steps Auto -> US");
+    press(0x40);
+    press(0x40);
+    Require(menu.TakeOptionChange(&change) && change.keyboardLayout == game::TypingKeyboard::UsDvorak,
+            "typing keyboard wraps backward from Auto to the last preset");
+    { game::WorldHud hud; menu.ModernHud(display, hud); Require(Text(hud, "US Dvorak"), "keyboard layout value is rendered"); }
     menu.SetPage(Menu::kDisplay);
     menu.FocusRow(Menu::kResetGraphics);
     display.renderScale = 4;
