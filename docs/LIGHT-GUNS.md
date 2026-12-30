@@ -4,10 +4,10 @@ Open **Options > Light Guns** or **Pause > Light Guns**. Input changes take effe
 
 ## One or two guns
 
-1. Connect the guns and complete their manufacturer's tracking setup. Configure them to send mouse coordinates and mouse buttons. For Sinden guns, keep the Sinden software and tracking border running.
+1. Connect the guns and complete their manufacturer's tracking setup. Each gun needs to send its own mouse coordinates. Buttons can send mouse clicks or keyboard keys. For Sinden guns, keep the Sinden software and tracking border running.
 2. Set **Input mode** to **LIGHT GUNS**.
-3. Select **Assign Player 1**, then pull that gun's trigger. Only use the intended gun while this screen is waiting.
-4. For local co-op, select **Assign Player 2** and pull the second gun's trigger.
+3. Select **Assign Player 1**, then pull that gun's trigger. If the trigger sends a keyboard key, move the gun to the center cross first. Keep the other gun pointed away from the cross.
+4. For local co-op, repeat with **Assign Player 2**. Open that player's settings and select **Reload** to map a separate reload key.
 5. Open each player's settings to calibrate, change buttons, or select **Test both guns**. The test page shows separate crosshairs and shot counters. Press **Esc** to leave the test.
 
 Assignments survive restarting the game and reconnecting a gun. A disconnected player's slot stays reserved. Replacing a gun or changing how Windows identifies it may require assigning it again. **Swap players** swaps the guns and their complete settings. **Clear assignments** releases both slots for setup again.
@@ -18,7 +18,9 @@ Online play uses local **Player 1** input on each PC, even when joining the host
 
 ## Buttons and aim
 
-Defaults are left mouse button for **Fire**, right for **Reload**, button 4 for **Confirm**, and middle for **Pause**. Click an action and press the desired physical gun button to remap it. Mouse buttons 1 through 5 are supported. Assigning an already-used button swaps the two actions. Keyboard **Enter** and **Esc** remain available for confirmation and pause/back.
+Defaults are left mouse button for **Fire**, right for **Reload**, button 4 for **Confirm**, and middle for **Pause**. Select an action and press a button on that gun (mouse buttons 1–5) or a keyboard key. Reusing a binding on the same gun swaps the two actions. **Esc** cancels setup.
+
+Both guns can use the same mouse buttons. Use different keyboard keys for each gun because a driver can send both guns' keys through a single keyboard. For example, leave Player 1 on left/right mouse, assign Player 2 by aiming at the cross and pulling the trigger mapped to **C**, then set Player 2's **Reload** to **D**. You can keep the same driver profile for other games.
 
 For **Calibrate aim**, stand at your normal playing position and shoot the four targets. Each target needs a fresh trigger press. Cancelling or an invalid calibration preserves the previous settings. **Reset calibration** restores the default aim mapping. Recalibrate after changing the display layout or the gun's tracking configuration.
 

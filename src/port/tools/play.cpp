@@ -214,20 +214,20 @@ uint32_t WorldHash(const game::World& w) {
 }
 
 // Public releases advance by one tenth: 1.0, 1.1, ... 1.9, 2.0.
-const char* const kReleaseVersion = "2.4";
+const char* const kReleaseVersion = "2.5";
 // Internal build labels retain the date format understood by already-installed
 // updaters. Advance these and kUpdateBuildName when publishing each release.
 // kBuildId is exchanged in the netplay handshake: bump it when game/protocol
 // changes affect compatibility, independently of the public release version.
 #if INTPTR_MAX == INT64_MAX
 constexpr uint32_t kBuildId = 2026123000;
-const char* const kBuildName = "2026 12 30 A";
+const char* const kBuildName = "2026 12 30 B";
 #else
 constexpr uint32_t kBuildId = 2026123001;
-const char* const kBuildName = "2026 12 30 NS32 A";
+const char* const kBuildName = "2026 12 30 NS32 B";
 #endif
 // Release ordering is architecture-independent; keep this in step with build labels.
-const char* const kUpdateBuildName = "2026 12 30 A";
+const char* const kUpdateBuildName = "2026 12 30 B";
 const char* const kRejoinTicket = "hotd2re_rejoin.bin";
 
 // The lobby server (server/lobby): "host:port"; hotd2re_settings.ini lobby=, HOTD2_LOBBY or --lobby override it.
@@ -2043,7 +2043,9 @@ int main(int argc, char** argv) {
                 if(events.damage[p] && profile.damage) { feedbackRumble[p].Damage(now); rumbleDirty[p]=true; }
             }
             if(test || (source.connected && !source.gamepad)) {
-                if(events.shot[p] && profile.recoil) { gunFeedback.Shot(p); sindenFeedback.Shot(p); }
+                if(events.reload[p] && profile.recoil && profile.gun==input::feedback::GunType::Reaper)
+                    gunFeedback.Reload(p);
+                if(events.shot[p] && profile.recoil) { gunFeedback.Shot(p,events.ammoAfterShot[p]); sindenFeedback.Shot(p); }
                 if(events.damage[p] && profile.damage) { gunFeedback.Damage(p); sindenFeedback.Damage(p); }
             }
         }
@@ -2395,11 +2397,25 @@ int main(int argc, char** argv) {
             const bool typingInput = !networkDesync.Active() && (world.PortTypingActive() || world.PortTypingReportActive()) && !world.Hud().paused && !world.Hud().stageResults.active && !menu.IsOpen() &&
                                      !optionsPage.IsOpen() && !feedbackPage.IsOpen() && !usernamePrompt.IsOpen();
             const bool drillInput = !networkDesync.Active() && world.PortTypingDrillActive() && !menu.IsOpen() && !optionsPage.IsOpen() && !feedbackPage.IsOpen();
+            // A driver may emit ordinary keyboard events with no physical
+            // keyboard ID. Let text entry, Typing and system prompts own those
+            // keys. Consume bound gun presses before the shared P1 shortcuts.
+            const bool gunKeys = plat.CurrentInput() == platform::Input::RawInput &&
+                !usernamePrompt.IsOpen() && !updatePrompt.IsOpen() && !networkDesync.Active() &&
+                (lightgunPage.IsOpen() || (!wii.settings.enabled && !typingInput && !drillInput &&
+                 lobby.page != Lobby::kCode && !modelGallery.IsOpen() &&
+                 !(world.GameMode() == 4 && world.Hud().nightShiftPage == 4)));
             plat.SetTextInput(active && typingInput && world.PortTypingNameActive());
             uint32_t updateKeys = 0;
             bool updateFocusChanged = false;
             for (platform::Event ev; plat.PollEvent(&ev);) {
                 using T = platform::Event::Type;
+                if (ev.type == T::KeyUp) lightguns.FeedKey(ev.scanCode, false, false);
+                if (active && gunKeys && ev.type == T::KeyDown && !ev.alt &&
+                    lightguns.FeedKey(ev.scanCode, true, ev.repeat, lightgunPage.IsOpen() && lightgunPage.Binding())) {
+                    g_keys &= ~KeyBit(ev.key);
+                    continue;
+                }
                 if (updatePrompt.IsOpen()) {
                     if (ev.type == T::KeyDown || ev.type == T::KeyUp) {
                         const uint32_t bit = KeyBit(ev.key);
@@ -4121,7 +4137,7 @@ int main(int argc, char** argv) {
             else
                 wiiPage.ModernHud(wii, deviceHud);
             // Calibration targets and the gun-test sights must retain full contrast.
-            const bool aimCanvas = !feedbackPage.IsOpen() && !controllerPage.IsOpen() && (lightgunPage.IsOpen() ? lightgunPage.CalibrationTarget() >= 0 || lightgunPage.Testing()
+            const bool aimCanvas = !feedbackPage.IsOpen() && !controllerPage.IsOpen() && (lightgunPage.IsOpen() ? lightguns.Assigning() >= 0 || lightgunPage.CalibrationTarget() >= 0 || lightgunPage.Testing()
                                                         : wiiPage.CalibrationStep() >= 0);
             play::AppendNightShiftPanels(deviceHud, sprites, viewportAspect, aimCanvas ? 100 : volumes.display.menuOpacity);
             uiFont.Append(deviceHud.menuText, sprites, port::ViewportXScale(viewportAspect));

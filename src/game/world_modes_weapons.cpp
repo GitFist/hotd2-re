@@ -94,6 +94,7 @@ void SpecialReload(World::Impl& w, int p) {
     RowReset(w, it);
     P.ammo = static_cast<int16_t>(static_cast<int8_t>(it.b8[0]));
     P.empty = 0;
+    if (w.gameMode == 6 && w.demoFlag != 1) w.feedback.reload[p] = true;
     if (w.canShoot == 0) return;
     const uint32_t s = w.exe.U32(0x004EC9C0 + 4 * static_cast<uint32_t>(static_cast<int8_t>(it.b8[2])));
     w.Sound(s != 0 ? s : 0x3E16A9u);
@@ -200,7 +201,7 @@ void SpecialTrigger(World::Impl& w, Task& t) {
         }
         P.pending = 1;  // 0x009A5C78 + p * 0x130
         P.firedThisFrame = true;
-        if (w.gameMode == 6 && w.demoFlag != 1) w.feedback.shot[p] = true;
+        if (w.gameMode == 6 && w.demoFlag != 1) w.feedback.Shot(p, P.ammo);
         if (w.GlobalInt(0x009A5C48, 0) == 0) ++P.shots;
         if (it.weapon == 1 && it.b10[2] != 2) {  // the burst's later shots spread (+-63 x, +-47 y)
             const int sx = w.Rand(0x00414CE9) & 1;

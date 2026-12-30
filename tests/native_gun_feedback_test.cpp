@@ -24,12 +24,12 @@ template<class Predicate> bool Wait(Predicate predicate) {
     }
     return predicate();
 }
-struct Record { int port; std::string bytes; };
+struct Record { int port; std::string bytes; std::chrono::steady_clock::time_point at; };
 struct MockState {
     std::mutex mutex;
     std::condition_variable changed;
     std::vector<Record> records;
-    std::map<int, int> opens, closes;
+    std::map<int, int> opens, closes, baud;
     bool failOpen = false, failWrite = false, blockShot = false, shotBlocked = false;
     int Count(int port, const std::string& bytes) {
         std::lock_guard lock(mutex);
@@ -43,13 +43,14 @@ struct MockState {
 class MockTransport final : public SerialTransport {
 public:
     explicit MockTransport(std::shared_ptr<MockState> state) : state_(std::move(state)) {}
-    bool Open(int port) override {
+    bool Open(int port, int baudRate) override {
         std::lock_guard lock(state_->mutex); port_ = port; ++state_->opens[port];
+        state_->baud[port] = baudRate;
         return !state_->failOpen;
     }
     bool Write(std::string_view bytes) override {
         std::unique_lock lock(state_->mutex);
-        state_->records.push_back({port_, std::string(bytes)});
+        state_->records.push_back({port_, std::string(bytes),std::chrono::steady_clock::now()});
         if (state_->blockShot && bytes == EncodeGunCommand(GunType::OpenFire, GunCommand::Shot)) {
             state_->shotBlocked = true; state_->changed.notify_all();
             state_->changed.wait(lock, [&] { return !state_->blockShot; });
@@ -66,6 +67,17 @@ SerialTransportFactory Factory(const std::shared_ptr<MockState>& state) {
 }
 
 void Protocols() {
+    Check(EncodeGunCommand(GunType::Reaper,GunCommand::Begin)=="ZS" &&
+          EncodeGunCommand(GunType::Reaper,GunCommand::End)=="ZX" &&
+          EncodeGunCommand(GunType::Reaper,GunCommand::Stop)=="ZX","Reaper external control handoff");
+    for(int ammo=0;ammo<=5;++ammo)
+        Check(EncodeGunCommand(GunType::Reaper,GunCommand::Shot,ammo)=="Z"+std::to_string(ammo),"exact Reaper magazine command");
+    Check(EncodeGunCommand(GunType::Reaper,GunCommand::Shot,30)=="Z5" &&
+          EncodeGunCommand(GunType::Reaper,GunCommand::Shot)=="Z5","large magazine and test shots use full LEDs");
+    Check(EncodeGunCommand(GunType::Reaper,GunCommand::Reload)=="Z6" &&
+          EncodeGunCommand(GunType::Reaper,GunCommand::Damage)=="ZZ","Reaper reload and damage");
+    for(auto type:{GunType::OpenFire,GunType::Gun4ir,GunType::Blamcon,GunType::Sinden,GunType::Off})
+        Check(EncodeGunCommand(type,GunCommand::Reload).empty(),"existing gun families ignore reload");
     for (auto type : {GunType::Off, GunType::Sinden})
         for (auto command : {GunCommand::Begin, GunCommand::Shot, GunCommand::Damage, GunCommand::Stop, GunCommand::End})
             Check(EncodeGunCommand(type, command).empty(), "non-serial adapters never produce serial bytes");
@@ -125,6 +137,54 @@ void Sessions() {
     Check(state->Count(4, EncodeGunCommand(GunType::OpenFire, GunCommand::End)) == 1, "stop sends explicit off and end commands");
 }
 
+void Reapers() {
+    auto state=std::make_shared<MockState>();
+    GunFeedback feedback(Factory(state));
+    Check(feedback.Configure(0,GunType::Reaper,3) && !feedback.Configure(1,GunType::Reaper,3) &&
+          feedback.Configure(1,GunType::Reaper,4),"Reapers need independent ports");
+    feedback.SetActive(true);
+    Check(Wait([&]{return feedback.Status(0)=="Ready" && feedback.Status(1)=="Ready";}),"both Reapers ready");
+    for(int i=0;i<30;++i)feedback.Shot(0,4);
+    feedback.Shot(1,2);
+    Check(Wait([&]{return state->Count(3,"Z4")==1 && state->Count(4,"Z2")==1;}),"both ports receive their own shot and ammo");
+    feedback.Shot(0,0); feedback.Damage(1);
+    Check(Wait([&]{return state->Count(3,"Z0")==1 && state->Count(4,"ZZ")==1;}),"P1 slide lock and P2 damage");
+    feedback.Reload(0);
+    feedback.Shot(1,0); feedback.Reload(1);
+    Check(Wait([&]{return state->Count(3,"Z6")==1 && state->Count(4,"Z6")==1;}),"reload both players");
+    Check(!state->Count(4,"Z0") && !state->Count(3,"ZZ"),"reload supersedes pending lock and damage stays local");
+    feedback.Shot(0,1); feedback.Shot(1,1);
+    feedback.Stop();
+    Check(Wait([&]{return state->Closes(3)==1 && state->Closes(4)==1;}),"pause hands both guns back");
+    Check(!state->Count(3,"Z1") && !state->Count(4,"Z1"),"no shots queued through pause");
+    feedback.SetActive(true);
+    Check(Wait([&]{return feedback.Status(0)=="Ready" && feedback.Status(1)=="Ready";}),"resume restores both ports");
+    feedback.Configure(0,GunType::Reaper,4);
+    feedback.Configure(1,GunType::Reaper,3);
+    Check(Wait([&]{return feedback.Status(0)=="Ready" && feedback.Status(1)=="Ready";}),"swap both active Reaper ports");
+    feedback.Shot(0,3);feedback.Damage(1);
+    Check(Wait([&]{return state->Count(4,"Z3")==1 && state->Count(3,"ZZ")==1;}),"feedback follows the swapped ports");
+    feedback.Close();
+    for(int port:{3,4}){
+        Check(state->baud[port]==115200 && state->Count(port,"ZS")==3 && state->Count(port,"ZX")==3,
+              "Reaper baud and paired takeover/release");
+        std::chrono::steady_clock::time_point last{};
+        for(const auto& event:state->records)if(event.port==port){
+            if(last!=std::chrono::steady_clock::time_point{})
+                Check(event.at-last >= (event.bytes=="Z0" ? 110ms : 83ms),"Reaper command spacing per port");
+            last=event.at;
+        }
+    }
+    Check(state->Count(3,"Z4")==1,"rapid trigger pulses are coalesced");
+    auto mixed=std::make_shared<MockState>();
+    GunFeedback pair(Factory(mixed));
+    pair.Configure(0,GunType::Reaper,3);pair.Configure(1,GunType::OpenFire,7);pair.SetActive(true);
+    Check(Wait([&]{return pair.Status(0)=="Ready" && pair.Status(1)=="Ready";}),"mixed setup ready");
+    pair.Shot(0,5);pair.Reload(1);pair.Shot(1,0);
+    Check(Wait([&]{return mixed->Count(3,"Z5")==1 && mixed->Count(7,"F0x2x0\n")==1;}),"independent legacy and Reaper shot commands");
+    pair.Close();
+    Check(mixed->baud[7]==9600 && !mixed->Count(7,"Z6"),"legacy guns retain their baud and ignore Reaper commands");
+}
 void FailureAndReactivation() {
     auto state = std::make_shared<MockState>(); state->failOpen = true;
     GunFeedback feedback(Factory(state)); feedback.Configure(0, GunType::OpenFire, 256); feedback.SetActive(true);
@@ -162,7 +222,7 @@ void NonBlockingAndStaleQueue() {
 } // namespace
 
 int main() {
-    Protocols(); DisabledAndInvalid(); Sessions(); FailureAndReactivation(); NonBlockingAndStaleQueue();
+    Protocols(); DisabledAndInvalid(); Sessions(); Reapers(); FailureAndReactivation(); NonBlockingAndStaleQueue();
     std::printf("native gun feedback: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

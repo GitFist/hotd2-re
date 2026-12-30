@@ -75,7 +75,113 @@ static void MenuAudio(){
     cue(game::kOptionSelectSound,"confirmed physical assignment emits select once");
     page.Update({},guns,true,&sounds);quiet("physical assignment acknowledgement does not repeat");
 }
+static void KeyboardTriggers(){
+    using Action=play::LightgunMenu::Action;
+    constexpr uint16_t A=4,B=5,C=6,D=7,E=8,F=9;
+    input::Lightguns g;
+    play::LightgunMenu menu;
+    menu.Open();
+    auto key=[&](uint16_t scan,bool down=true,bool repeat=false){
+        return g.FeedKey(scan,down,repeat,menu.Binding());
+    };
+    auto bind=[&](int row,uint16_t scan){
+        g.BeginFrame();
+        menu.Update(Click(row),g,true);
+        Check(menu.Binding()&&key(scan),"capture keyboard action");
+        Check(menu.Update({},g,true)==Action::Save&&!menu.Binding(),"save keyboard action");
+        key(scan,false);
+    };
+    // #58: P1 sends ordinary mouse clicks. P2 sends only coordinates and C/D.
+    menu.Update(Click(1),g,true);
+    Feed(g,a,.5,.5,1);
+    Check(menu.Update({},g,true)==Action::Save,"assign P1 using the existing mouse flow");
+    Feed(g,a,.5,.5,0,1);
+    Feed(g,b,.5,.5);
+    menu.Update(Click(2),g,true);
+    Check(HasTarget(Modern(menu,g),320,240),"keyboard assignment shows center target");
+    Feed(g,a,.5,.5);
+    g.Feed(mouse,.5,.5,true,true,0,0);
+    key(C);
+    Check(menu.Update({},g,true)==Action::None&&g.Assigning()==1,
+          "stale aim, assigned P1 and a relative desktop mouse cannot claim P2");
+    key(C,false);g.BeginFrame();
+    key(C);Feed(g,b,.5,.5);Feed(g,a,.5,.5);
+    Check(menu.Update({},g,true)==Action::Save&&g.settings.player[1].device==b&&g.settings.player[0].device==a,
+          "P2 keyboard trigger pairs with its own absolute aim even if P1 reports last");
+    Check(!g.Player(1).pressed&&!g.Player(1).held,"assignment is not a shot");
+    key(C,false);
+    menu.Update(Click(4),g,true);
+    bind(2,D);
+    Check(HasText(Modern(menu,g),"KEY C")&&HasText(Modern(menu,g),"KEY D"),"show mixed keyboard bindings");
+    g.BeginFrame();Feed(g,b,.75,.4,3);
+    Check(!g.Player(1).pressed,"replaced mouse actions do not fire");
+    Feed(g,b,.75,.4,0,3);g.BeginFrame();
+    menu.Update(Click(5),g,true);
+    Feed(g,a,.25,.6,1);key(C);menu.Update({},g,true);
+    Check(menu.TestShots(0)==1&&menu.TestShots(1)==1&&Near(g.Player(1).x,.75)&&Near(g.Player(0).x,.25),
+          "mouse and keyboard triggers fire together with independent aim");
+    g.BeginFrame();key(C,true,true);menu.Update({},g,true);
+    Check(menu.TestShots(1)==1&&g.Player(1).held==input::kTrigger,"key repeat never creates extra shots");
+    Feed(g,a,.25,.6,0,1);key(C,false);key(D);key(D,false);
+    Check(g.Player(1).pressed==input::kReload&&!g.Player(1).held&&!g.Player(0).pressed,
+          "short key tap reloads only P2");
+    play::MenuInput esc;esc.pressed=2;
+    menu.Update(esc,g,true);
+    bind(3,E);bind(4,F);
+    key(E);key(F);
+    Check(g.Player(1).menuPressed==8&&g.Player(1).pressed==input::kStart&&!g.Player(0).menuPressed,
+          "confirm and pause follow their player");
+    g.ReleaseButtons();
+    Check(!g.Player(1).menuHeld&&!g.Player(1).held,"focus loss clears held keyboard actions");
+    menu.Update(Click(0),g,true);
+    const input::AimPoint targets[4]{{.2,.2},{.8,.2},{.8,.8},{.2,.8}};
+    for(int i=0;i<4;++i){
+        g.BeginFrame();Feed(g,b,float(targets[i].x),float(targets[i].y));key(C);key(C,false);
+        menu.Update({},g,true);
+    }
+    Check(g.settings.player[1].calibration.calibrated&&menu.CalibrationTarget()<0,"keyboard trigger completes calibration");
+    menu.Update(esc,g,true);menu.Update(Click(3),g,true);
+    menu.Update(Click(1),g,true);key(C);
+    Check(menu.Update({},g,true)==Action::None&&menu.Binding()&&HasText(Modern(menu,g),"already used"),
+          "conflicting keys cannot steal a binding or fire both guns");
+    key(C,false);g.BeginFrame();
+    Check(!key(41),"Escape is reserved for cancellation");
+    menu.Update(esc,g,true);
+    Check(g.settings.player[0].buttons[0]==1&&!menu.Binding(),"cancel keeps P1 mouse trigger");
+    bind(1,A);bind(2,B);
+    key(A);key(D);
+    Check(g.Player(0).pressed==input::kTrigger&&g.Player(1).pressed==input::kReload,"two keyboard-mapped players are independent");
+    g.BeginFrame();key(A,false);key(D,false);key(C);key(B);
+    Check(g.Player(1).pressed==input::kTrigger&&g.Player(0).pressed==input::kReload,"either player can fire while the other reloads");
+    g.SwapPlayers();
+    Check(!g.Player(0).held&&!g.Player(1).pressed&&g.settings.player[0].device==b,"swap clears held keys and carries mappings");
+    key(C);Check(g.Player(0).pressed==input::kTrigger&&!g.Player(1).held,"key follows swapped gun");
+    g.RemoveDevice(b);
+    Check(!key(C)&&!g.Player(0).connected,"keys cannot fire a disconnected gun");
+    Feed(g,b,.5,.5);key(C,true,true);
+    Check(!g.Player(0).pressed&&!g.Player(0).held,"reconnect ignores auto-repeat");
+    auto path=std::filesystem::temp_directory_path()/"hotd2re-lightgun-mixed-test.ini";
+    Check(g.settings.Save(path.string()),"save mixed setup");
+    input::Lightguns saved;
+    Check(saved.settings.Load(path.string())&&saved.settings.player[0].calibration.calibrated&&
+          saved.settings.player[0].buttons==g.settings.player[0].buttons&&saved.settings.player[1].buttons==g.settings.player[1].buttons,
+          "reload both keyboard profiles and calibration");
+    Feed(saved,a);Feed(saved,b);saved.FeedKey(C,true,false);
+    Check(saved.Player(0).pressed==input::kTrigger&&!saved.Player(1).pressed,"restored key routes to correct gun");
+    {std::ofstream f(path);f<<"manual=1\np1.device="<<a<<"\np1.buttons=16 4 2 1\np2.device="<<b<<"\np2.buttons=1 2 8 4\n";}
+    Check(saved.settings.Load(path.string()),"read an original mouse-only INI");
+    saved.ClearLive();Feed(saved,a);Feed(saved,b);Feed(saved,a,.5,.5,16);Feed(saved,b,.5,.5,1);
+    Check(!saved.FeedKey(C,true,false)&&saved.Player(0).pressed==1&&saved.Player(1).pressed==1,
+          "old profiles keep custom mouse buttons and do not consume keys");
+    std::filesystem::remove(path);
+    input::Lightguns both;
+    both.BeginAssign(0);Feed(both,a,.5,.5);Feed(both,b,.5,.5);both.FeedKey(A,true,false);
+    Check(!both.AssignKey()&&both.Assigning()==0,"ambiguous aim never guesses a device");
+    both.BeginFrame();Feed(both,b,.9,.9);both.FeedKey(A,true,false);
+    Check(both.AssignKey()&&both.settings.player[0].device==a,"pointing the other gun away disambiguates assignment");
+}
 int main(){
+    KeyboardTriggers();
     MenuAudio();
     using A=play::LightgunMenu::Action;
     input::Lightguns g;Feed(g,a,.2,.3,1);Feed(g,b,.7,.8,1);
@@ -228,6 +334,17 @@ int main(){
     Check(!worldInput(0).fired&&worldInput(1).fired,"P1 held trigger does not suppress P2 fresh shot");
     native.BeginFrame();report.usFlags=0;report.lLastX=report.lLastY=0;report.usButtonFlags=RI_MOUSE_BUTTON_4_DOWN;raw.ProcessMouse(reinterpret_cast<HANDLE>(1),report);
     Check(native.Player(0).menuPressed==8&&Near(native.Player(0).x,.25),"button-only report preserves absolute aim and confirm mapping");
+    native.BeginFrame();
+    native.settings.player[1].Bind(0,input::kGunKeyBase+6);
+    native.settings.player[1].Bind(1,input::kGunKeyBase+7);
+    native.FeedKey(6,true,false);native.FeedKey(6,false,false);
+    report.usButtonFlags=RI_MOUSE_LEFT_BUTTON_UP;raw.ProcessMouse(reinterpret_cast<HANDLE>(1),report);
+    report.usButtonFlags=RI_MOUSE_LEFT_BUTTON_DOWN;raw.ProcessMouse(reinterpret_cast<HANDLE>(1),report);
+    auto mouseShot=worldInput(0),keyShot=worldInput(1);
+    Check(mouseShot.fired&&mouseShot.x==160&&keyShot.fired&&keyShot.x==480,"mouse and keyboard shots reach both world input slots");
+    native.BeginFrame();native.FeedKey(7,true,false);
+    auto reload=worldInput(1);
+    Check(reload.offscreen&&!worldInput(0).offscreen,"P2 keyboard reload leaves P1 alone");
     raw.RemoveDevice(reinterpret_cast<HANDLE>(1));Check(!native.Player(0).connected&&native.Player(1).connected,"native removal preserves P2");
 #endif
     puts("PASS light-gun assignment, two-player input, reconnect, mappings, calibration, persistence and setup menus");

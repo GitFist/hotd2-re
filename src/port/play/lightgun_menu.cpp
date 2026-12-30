@@ -28,11 +28,15 @@ LightgunMenu::Action LightgunMenu::Update(const MenuInput& in,input::Lightguns& 
         for(int p=0;p<2;++p)if(guns.Player(p).pressed&input::kTrigger)++shots_[p];
         return Action::None;
     }
-    // Assignment, calibration and bindings only accept fresh physical input. Keyboard
-    // Escape always cancels, even if the chosen physical button used to mean Back.
+    // Escape always cancels. Collect keyboard triggers after polling so aim
+    // and key events received in either order in this frame can be paired.
     if(guns.Assigning()>=0){
-        if(in.pressed&2){guns.CancelAssign();notice_="Assignment cancelled";sound(game::kOptionBackSound);}
-        return Action::None;
+        if(in.pressed&2){guns.CancelAssign();notice_="Assignment cancelled";sound(game::kOptionBackSound);return Action::None;}
+        if(!guns.CapturedKey())return Action::None;
+        if(guns.settings.player[1-guns.Assigning()].UsesKey(guns.CapturedKey())){
+            notice_="Key already used by the other player";return Action::None;
+        }
+        if(!guns.AssignKey()){notice_="Aim only this gun at the center and try again";return Action::None;}
     }
     if(guns.TakeAssigned()){notice_="Gun assigned - open player settings to test";sound(game::kOptionSelectSound);return Action::Save;}
     if(calibration_>=0||binding_>=0){
@@ -40,15 +44,21 @@ LightgunMenu::Action LightgunMenu::Update(const MenuInput& in,input::Lightguns& 
         auto r=guns.Reading(player_);
         if(!r.connected){calibration_=binding_=-1;notice_="Gun disconnected - reconnect and retry";return Action::None;}
         if(binding_>=0){
-            if(r.sequence>captureAfter_&&r.pressed){
-                for(auto b:input::kGunButtons)if(r.pressed&b){guns.settings.player[player_].Bind(binding_,b);break;}
+            auto button=guns.CapturedKey();
+            if(!button&&r.sequence>captureAfter_)
+                for(auto b:input::kGunButtons)if(r.pressed&b){button=b;break;}
+            if(button){
+                if(guns.settings.player[1-player_].UsesKey(button)){
+                    notice_="Key already used by the other player";return Action::None;
+                }
+                guns.settings.player[player_].Bind(binding_,button);
                 binding_=-1;guns.settings.manual=true;guns.ReleaseButtons();notice_="Button saved";sound(game::kOptionSelectSound);return Action::Save;
             }
         }else{
-            auto fire=guns.settings.player[player_].buttons[0];
-            if(!(r.held&fire))waitRelease_=false;
-            if(!waitRelease_&&r.sequence>captureAfter_&&(r.pressed&fire)){
-                waitRelease_=true;
+            const auto state=guns.Player(player_);
+            if(!(state.held&input::kTrigger))waitRelease_=false;
+            if(!waitRelease_&&r.sequence>captureAfter_&&(state.pressed&input::kTrigger)){
+                waitRelease_=(state.held&input::kTrigger)!=0;
                 if(!r.onScreen){notice_="Aim inside the game image";return Action::None;}
                 samples_[calibration_++]=r.aim;
                 sound(game::kOptionSelectSound);
@@ -87,7 +97,7 @@ LightgunMenu::Action LightgunMenu::Update(const MenuInput& in,input::Lightguns& 
         if(cursor_<=4){
             if(!gunMode||!r.connected){notice_="Assign and connect this gun first";return Action::None;}
             captureAfter_=r.sequence;guns.BeginFrame();
-            if(cursor_==0){calibration_=0;waitRelease_=(r.held&guns.settings.player[player_].buttons[0])!=0;}
+            if(cursor_==0){calibration_=0;waitRelease_=(guns.Player(player_).held&input::kTrigger)!=0;}
             else binding_=cursor_-1;
         }else if(cursor_==5){testing_=true;shots_={};guns.ReleaseButtons();}
         else if(cursor_==6){guns.settings.player[player_].calibration={};if(r.connected)guns.settings.manual=true;notice_="Default aim restored";return Action::Save;}
@@ -110,9 +120,11 @@ void LightgunMenu::Sprites(const game::ExeImage& exe,const input::Lightguns& gun
     }
     Text(exe,32,24,player_<0?"Light Guns":"Light Gun Player "+std::to_string(player_+1),out,false,1);
     if(guns.Assigning()>=0){
-        Text(exe,32,150,"Pull the trigger on Player "+std::to_string(guns.Assigning()+1)+" gun",out);
-        Text(exe,32,195,"Only use the gun you want to assign",out,false,.75f);
-        Text(exe,32,230,"ESC cancels",out);return;
+        Text(exe,32,108,"Pull the trigger on Player "+std::to_string(guns.Assigning()+1)+" gun",out);
+        Text(exe,32,155,"Keyboard trigger? Aim only this gun at the cross",out,false,.6f);
+        Cross(exe,guns.Assigning(),320,240,out);
+        if(!notice_.empty())Text(exe,32,335,notice_,out,false,.6f);
+        Text(exe,32,390,"ESC cancels",out);return;
     }
     if(calibration_>=0){
         auto t=targets[calibration_];Cross(exe,player_,float(t.x*640),float(t.y*480),out);
@@ -121,8 +133,10 @@ void LightgunMenu::Sprites(const game::ExeImage& exe,const input::Lightguns& gun
         Text(exe,32,404,notice_.empty()?"Keep your position   ESC cancels":notice_,out,false,.65f);return;
     }
     if(binding_>=0){
-        Text(exe,32,155,"Press the gun button for "+std::string(playerLabels[binding_+1]),out);
-        Text(exe,32,200,"ESC cancels   Mouse buttons 1 to 5 supported",out,false,.65f);return;
+        Text(exe,32,155,"Press a button or key for "+std::string(playerLabels[binding_+1]),out);
+        Text(exe,32,200,"ESC cancels   Mouse buttons 1 to 5 or a key",out,false,.65f);
+        if(!notice_.empty())Text(exe,32,255,notice_,out,false,.6f);
+        return;
     }
     for(int i=0;i<(player_<0?8:9);++i){
         Text(exe,32,RowY(i),player_<0?mainLabels[i]:playerLabels[i],out,cursor_==i);
@@ -186,18 +200,20 @@ void LightgunMenu::ModernHud(const input::Lightguns& guns, bool gunMode, game::W
     }
     if (guns.Assigning() >= 0) {
         device_ui::Begin(hud, 9, "ASSIGN PLAYER " + std::to_string(guns.Assigning() + 1), "LIGHT GUNS");
-        device_ui::Text(hud, 60, 151, "PULL THE TRIGGER", .85f);
-        device_ui::Text(hud, 60, 194, "Use only the gun you want to assign to this player.", .55f);
-        device_ui::Text(hud, 60, 227, "Each player keeps a separate device slot.", .5f);
+        device_ui::Text(hud, 60, 105, "PULL THE TRIGGER", .85f);
+        device_ui::Text(hud, 60, 155, "Keyboard trigger? Aim only this gun at the cross.", .5f);
+        device_ui::Target(hud, 320, 240, guns.Assigning());
+        if(!notice_.empty())device_ui::Text(hud, 60, 345, notice_, .48f);
         device_ui::Footer(hud, "ESC / BACK: CANCEL ASSIGNMENT");
         return;
     }
     if (binding_ >= 0) {
         device_ui::Begin(hud, 9, "BIND " + player, Status(guns, player_));
-        device_ui::Text(hud, 60, 151, "PRESS THE GUN BUTTON FOR", .65f);
+        device_ui::Text(hud, 60, 151, "PRESS A BUTTON OR KEY FOR", .65f);
         device_ui::Text(hud, 60, 188, playerLabels[binding_ + 1], .9f);
-        device_ui::Text(hud, 60, 239, "Only this player's gun can change the binding.", .5f);
-        device_ui::Text(hud, 60, 266, "Mouse buttons 1 to 5 are supported.", .5f);
+        device_ui::Text(hud, 60, 239, "Only this player's gun can supply mouse buttons 1 to 5.", .46f);
+        device_ui::Text(hud, 60, 266, "Use different keyboard keys for each player.", .5f);
+        if(!notice_.empty())device_ui::Text(hud, 60, 345, notice_, .48f);
         device_ui::Footer(hud, "ESC / BACK: CANCEL / KEEP PREVIOUS BUTTON");
         return;
     }

@@ -227,6 +227,36 @@ int main(int argc, char** argv) {
         auto& guns = platform.Lightguns();
         guns.Feed("1111111111111111", .3125, .4, true, false, 1, 0);
         Check(source->Player(0).connected && std::abs(source->Player(0).x - .25) < .001, "hidden cursor preserves mapped raw aim");
+        // Keyboard-emulating drivers may use the merged keyboard ID (zero).
+        // Exercise a complete tap through SDL while P1 holds its mouse trigger.
+        guns.settings.manual = true;
+        guns.BeginAssign(1);
+        guns.Feed("2222222222222222", .5, .5, true, false, 0, 0);
+        auto driverTap = [&] {
+            SDL_Event k{};
+            k.key.windowID = SDL_GetWindowID(window);
+            k.key.key = SDLK_C;
+            k.key.scancode = SDL_SCANCODE_C;
+            k.type = SDL_EVENT_KEY_DOWN;
+            k.key.down = true;
+            Check(SDL_PushEvent(&k), "queue gun key down");
+            k.type = SDL_EVENT_KEY_UP;
+            k.key.down = false;
+            Check(SDL_PushEvent(&k), "queue gun key up");
+            for (platform::Event e; platform.PollEvent(&e);) {
+                if (e.type == platform::Event::Type::KeyDown || e.type == platform::Event::Type::KeyUp)
+                    guns.FeedKey(e.scanCode, e.type == platform::Event::Type::KeyDown, e.repeat);
+            }
+        };
+        driverTap();
+        Check(guns.AssignKey() && guns.TakeAssigned(), "capture virtual keyboard trigger and separate aim device");
+        guns.Feed("2222222222222222", .6875, .4, true, false, 0, 0);
+        driverTap();
+        Check(!source->Player(0).pressed && source->Player(1).pressed == input::kTrigger &&
+              !source->Player(1).held && std::abs(source->Player(1).x - .75) < .001,
+              "merged SDL keyboard tap fires only P2 and preserves mapped aim");
+        source->BeginFrame();
+        Check(!source->Player(1).pressed, "keyboard edge lasts exactly one game frame");
 
         // A headless capture in the same process must not change another window's cursor, even on destruction.
         {

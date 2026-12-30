@@ -11,17 +11,24 @@ void Check(bool ok, const char* why) {
     if (!ok) { std::fprintf(stderr, "FAIL: %s\n", why); std::exit(1); }
 }
 void Routing() {
-    game::WorldFeedback events; events.shot[0] = true; events.damage[1] = true;
+    game::WorldFeedback events; events.Shot(0, 3); events.damage[1] = true; events.reload[1] = true;
     game::WorldHud hud; hud.gameMode = 6;
     play::FeedbackContext context;
     auto output = play::RouteFeedback(events, hud, context);
     Check(output.shot[0] && output.damage[1] && !output.damage[0], "local players stay separate");
+    Check(output.ammoAfterShot[0]==3 && output.reload[1] && !output.reload[0], "local ammo and reload stay separate");
     context.online = true; context.onlinePlayer = 1;
     output = play::RouteFeedback(events, hud, context);
     Check(output.damage[0] && !output.shot[0] && !output.damage[1], "online P2 maps only its own events to physical P1");
+    Check(output.reload[0] && !output.reload[1] && output.ammoAfterShot[0]==-1, "online P2 reload goes to the local gun only");
+    events.Shot(1,0); events.reload[1]=false;
+    output = play::RouteFeedback(events, hud, context);
+    Check(output.shot[0] && output.ammoAfterShot[0]==0 && !output.shot[1], "online P2 locks the local slide on its own final shot");
+    events.shot[1]=false; events.reload[1]=true;
     context.onlinePlayer = 0;
     output = play::RouteFeedback(events, hud, context);
     Check(output.shot[0] && !output.damage[0] && !output.damage[1], "remote damage cannot shake host's gun");
+    Check(output.ammoAfterShot[0]==3 && !output.reload[0], "remote reload cannot release the host's slide");
     for (int guard = 0; guard < 10; ++guard) {
         context = {}; hud = {}; hud.gameMode = 6;
         switch (guard) {
@@ -38,6 +45,7 @@ void Routing() {
         }
         output = play::RouteFeedback(events, hud, context);
         Check(!output.shot[0] && !output.damage[1], "noninteractive/replay frames produce no hardware events");
+        Check(!output.reload[1] && output.ammoAfterShot[0]==-1, "noninteractive/replay frames suppress magazine output");
     }
     play::FeedbackRumble rumble;
     rumble.Damage(1); rumble.Shot(1.02);
@@ -61,12 +69,20 @@ void AcceptedEvents(const char* dir) {
     p.gun.fired = p.gun.valid = 1;
     w.PlayerTrigger(task);
     Check(w.feedback.shot[1] && !w.feedback.shot[0] && p.ammo == 5, "accepted P2 shot produces one P2 event");
-    w.feedback = {}; p.ammo = 0;
+    Check(w.feedback.ammoAfterShot[1]==5 && w.feedback.ammoAfterShot[0]==-1,"feedback reports remaining ammo after the shot");
+    w.feedback = {}; p.ammo = 1;
+    w.PlayerTrigger(task);
+    Check(w.feedback.shot[1] && w.feedback.ammoAfterShot[1]==0 && p.empty,"final accepted shot requests slide lock");
+    w.feedback = {};
     w.PlayerTrigger(task);
     Check(!w.feedback.shot[1], "dry fire produces no recoil event");
-    p.ammo = 6; p.gun.valid = 0; p.inputKind = 1;
+    p.gun.valid = 0; p.inputKind = 1;
     w.PlayerTrigger(task);
-    Check(!w.feedback.shot[1], "offscreen reload produces no recoil event");
+    Check(!w.feedback.shot[1] && w.feedback.reload[1] && !w.feedback.reload[0] && p.ammo==6,
+          "real offscreen reload releases P2 slide without recoil");
+    w.feedback = {};
+    w.PlayerTrigger(task);
+    Check(!w.feedback.shot[1] && !w.feedback.reload[1], "full magazine does not repeat reload");
     p.gun.valid = 1; w.canShoot = 0;
     w.PlayerTrigger(task);
     Check(!w.feedback.shot[1], "blocked shot produces no recoil event");
@@ -89,6 +105,11 @@ void AcceptedEvents(const char* dir) {
     w.feedback={}; weapon.b10[3]=5;
     game::SpecialTrigger(w,task);
     Check(!w.feedback.shot[1],"special weapon cooldown produces no recoil");
+    weapon.weapon=2; weapon.b8[0]=30; p.ammo=15; p.empty=0;
+    game::SpecialReload(w,1);
+    Check(!w.feedback.reload[1],"rejected machine gun reload does not reset LEDs");
+    p.ammo=0; p.empty=1; game::SpecialReload(w,1);
+    Check(w.feedback.reload[1] && p.ammo==30,"accepted special reload resets LEDs");
     game::World world;
     std::string error;
     Check(world.Load(dir,0,&error),error.c_str());

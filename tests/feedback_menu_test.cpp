@@ -75,7 +75,9 @@ void MenuEditing() {
     key(0x40);
     Check(settings.player[0].gun == GunType::Off, "left returns native gun support to Off");
     key(0x40);
-    Check(settings.player[0].gun == GunType::Sinden, "native profile list wraps to Sinden");
+    Check(settings.player[0].gun == GunType::Reaper, "native profile list wraps to RS3 Reaper");
+    key(0x40);
+    Check(settings.player[0].gun == GunType::Sinden, "Sinden remains selectable with its original saved ID");
     key(0x20); key(8);
     Check(settings.player[0].sindenGun == 2 && settings.player[0].port == 0, "Sinden Driver gun changes A/B without changing serial COM port");
     menu.Update(Point(Menu::kGun, true, 300), settings);
@@ -123,6 +125,10 @@ void SettingsFile() {
     Check(settings.Save(path.string()), "native feedback preferences save");
     Settings loaded;
     Check(loaded.Load(path.string()) && loaded == settings, "both independent profiles round-trip all native feedback fields");
+    settings.player[0].gun = settings.player[1].gun = GunType::Reaper;
+    settings.player[0].port = 3; settings.player[1].port = 4;
+    Check(settings.Save(path.string()) && loaded.Load(path.string()) && loaded == settings,
+          "two Reaper profiles retain independent ports and toggles");
     const auto before = loaded;
     Check(!loaded.Load(path.string() + ".missing") && loaded == before, "missing settings file preserves current preferences");
     {

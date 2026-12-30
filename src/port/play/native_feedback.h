@@ -28,6 +28,8 @@ inline game::WorldFeedback RouteFeedback(const game::WorldFeedback& events, cons
     if (context.onlinePlayer >= 0 && context.onlinePlayer < 2) {
         local.shot[0] = events.shot[context.onlinePlayer];
         local.damage[0] = events.damage[context.onlinePlayer];
+        local.reload[0] = events.reload[context.onlinePlayer];
+        local.ammoAfterShot[0] = events.ammoAfterShot[context.onlinePlayer];
     }
     return local;
 }

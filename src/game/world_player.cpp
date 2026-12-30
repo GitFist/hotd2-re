@@ -983,7 +983,7 @@ void World::Impl::PlayerTrigger(Task& t) {
             }
             P.pending = 1;  // 0x009A5C78 + p * 0x130
             P.firedThisFrame = true;
-            if (gameMode == 6 && demoFlag != 1) feedback.shot[p] = true;
+            if (gameMode == 6 && demoFlag != 1) feedback.Shot(p, P.ammo);
             if (GlobalInt(0x009A5C48, 0) == 0) ++P.shots;
             P.ray = MakeShotRay(P.aim[0], P.aim[1], focal);  // Shot_BuildRay 0x00406110
             {  // Shot_SpawnTracer 0x00416F70 (weapon 0: no 0x009CA08C == 1 extras)
@@ -1027,6 +1027,7 @@ void World::Impl::PlayerReload(int p) {
     const int mag = runner->cfg.gameType == 1 || HordeActive(*this) ? ItemMagazine(*this, p) : -1;  // game type 1: the item magazine
     player[p].ammo = static_cast<int16_t>(mag != -1 ? mag : 6);
     player[p].empty = 0;
+    if (gameMode == 6 && demoFlag != 1) feedback.reload[p] = true;
     if (canShoot != 0) Sound(0x3E16A9);
 }
 

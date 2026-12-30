@@ -216,6 +216,12 @@ struct PortHomeRoom {
 struct WorldFeedback {
     bool shot[2] = {};
     bool damage[2] = {};
+    bool reload[2] = {};
+    int ammoAfterShot[2] = {-1, -1};
+    void Shot(int player, int ammo) {
+        shot[player] = true;
+        ammoAfterShot[player] = ammo;
+    }
 };
 
 struct WorldHud {
