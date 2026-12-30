@@ -7,6 +7,7 @@
 #include "game/menu_text.h"
 #include "game/save_data.h"
 #include "game/world_modes.h"
+#include "route_planner.h"
 
 static void Check(bool ok, const char* why) { if (!ok) { fprintf(stderr, "FAIL: %s\n", why); std::exit(1); } }
 static void Step(game::World& w, int x = 639, int y = 0, bool shot = false, int player = 0, uint32_t keys = 0) {
@@ -38,6 +39,45 @@ static void Open(game::World& w, int row) {
         Step(w, 40, y, true);
     }
     Wait(w, 600);
+}
+static void RepeatChapter(game::World& w) {
+    // Reuse the same World through both exits. Booting it between attempts
+    // would hide stale player entries and cumulative rescue totals.
+    auto cfg = Config();
+    cfg.gameOver = cfg.portStageResults = true;
+    cfg.livesSetting = 5; cfg.seedCounter = 12345;
+    w.Boot(cfg); Wait(w, 650);
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        if (w.GameMode() == 3) { Step(w, 639, 0, false, 0, 8); Wait(w, 5); }
+        Check(w.GameMode() == 4, "return to Home in the same process");
+        if (attempt == 1) {
+            for (auto key : {0x20, 8, 8}) { Step(w, 639, 0, false, 0, key); Wait(w, 4); }
+        } else {
+            Step(w, 40, 211, true); Wait(w, 4); Step(w, 40, 162, true);
+        }
+        Wait(w, 600);
+        Check(w.GameMode() == 6 && w.Hud().gameType == 3, "Scene Select reopens after each exit");
+        Step(w, 540, 459, true); Wait(w, 500);
+        Check(w.GameMode() == 6 && w.Hud().gameType == 0, "selected chapter launches again");
+        int saved, met;
+        w.Civilians(&saved, &met);
+        Check(!saved && !met, "a new run has no prior civilians");
+        plan::Planner planner;
+        planner.Init();
+        for (int f = 0; !saved && f < 5800; ++f) {
+            const auto previous = planner.held;
+            plan::Line line{};
+            planner.Decide(w, w.Frame() + 1, &line);
+            w.SetInput(0, game::MakeWorldInput(planner.x, planner.y, planner.held, previous));
+            w.SetInput(1, {}); w.Step();
+            w.Civilians(&saved, &met);
+        }
+        Check(saved == 1 && met == 1, "first rescue counts once per run");
+        if (attempt == 0) w.RequestTitle();
+        if (attempt == 1)
+            for (int f = 0; f < 20000 && w.GameMode() != 3 && w.GameMode() != 4; ++f) Step(w);
+        Wait(w, 120);
+    }
 }
 static bool Sprite(const game::World& w, int id, float x = -1, float y = -1) {
     for (const auto& s : w.Hud().sprites)
@@ -230,6 +270,7 @@ int main(int argc, char** argv) {
     Check(backHighlight, "aiming at challenge Back highlights it");
     Step(w, 510, 382, true); Wait(w, 120);
     Check(CenteredText(w, exe, "CHALLENGE MODE", 30, 1.25f), "shoot challenge result Back returns to selection");
+    RepeatChapter(w);
     Open(w, 7);
     Step(w, 480, 194, true); Wait(w);
     Step(w, 480, 194, true); Wait(w);

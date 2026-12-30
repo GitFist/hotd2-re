@@ -91,11 +91,11 @@ int main() {
     Require(strengthLife == 32 && game::TypingStrengthLifeAfterStory(strengthLife, 100) == 0,
             "three entire stories defeat Strength");
     game::TypingStrengthReveal storyReveal;
-    for (unsigned frame = 0; frame < 253; ++frame) storyReveal.tick();
-    Require(!storyReveal.available(), "Strength line zero waits through startup, bounce and rise");
+    for (unsigned frame = 0; frame < 73; ++frame) storyReveal.tick();
+    Require(!storyReveal.available(), "Strength line zero waits through bounce and rise");
     storyReveal.tick();
     Require(storyReveal.available() && storyReveal.line() == 0 && !storyReveal.completeLine(),
-            "Strength first line is available at task tick 254");
+            "Strength first line is available at task tick 74");
     for (unsigned frame = 0; frame < 132; ++frame) storyReveal.tick();
     Require(!storyReveal.available(), "an immediate completion retains the next poster's entire bounce");
     storyReveal.tick();

@@ -72,7 +72,7 @@ void UnlimitedContinues(const char* gameDir, const game::ExeImage& exe, const st
         world.Boot(config);
         Require(world.GetPortGameOptions().credits == 0, "Unlimited survives a fresh boot");
         StartLocalArcade(world, players);
-        Require(world.GameMode() == 6 && world.Hud().credits == 0, "Arcade starts with Unlimited rather than a finite counter");
+        Require(world.GameMode() == 6 && world.Hud().credits == 0 && world.Hud().freePlay, "Arcade starts with Unlimited rather than a finite counter");
         for (int p = 0; p < players; ++p)
             Require(world.Hud().player[p].state == 5 && world.Hud().player[p].lives > 0,
                     "both players can join with zero credits under Unlimited");
@@ -81,7 +81,7 @@ void UnlimitedContinues(const char* gameDir, const game::ExeImage& exe, const st
     choices = world.GetPortGameOptions(); choices.credits = 2;
     Require(world.SetPortGameOptions(choices), "Unlimited can be switched back to a finite allowance");
     world.Boot(config); StartLocalArcade(world, 1);
-    Require(world.Hud().credits == 2, "finite continue allowance is restored after restarting");
+    Require(world.Hud().credits == 2 && !world.Hud().freePlay, "finite continue allowance is restored after restarting");
 }
 
 void FreshBootRules(const char* gameDir, const game::ExeImage& exe, const std::filesystem::path& scratch) {

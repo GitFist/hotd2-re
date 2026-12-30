@@ -274,7 +274,7 @@ int main() {
     Check(!port::GraphicsOptions{}.naomiGraphics && v.display.graphics.naomiGraphics,
           "raw renderer defaults remain PC while both games use the player Naomi default");
     const bool typingIntro=play::TypingGameplayKeyboard(true,false,2,false);
-    Check(typingIntro && play::WorldKeyboardBits(play::kEscapeKey,false,false,typingIntro)==8 &&
+    Check(typingIntro && play::WorldKeyboardBits(play::kEscapeKey,false,false,typingIntro)==game::kPortPauseButton &&
           play::WorldKeyboardBits(8,false,false,typingIntro)==4,
           "typing intro Escape pauses before automatic join while Enter stays a confirmation");
     Check(!play::TypingGameplayKeyboard(true,true,2,false) &&

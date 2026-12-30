@@ -183,6 +183,9 @@ int main(int argc, char** argv) {
     Require(sawRescueScene && sawRescueDraws, "rescued civilians are spawned and drawn after the score page");
     Require(sawLifeBonus, "rescue scene gives the life bonus");
     Require(game.Hud().titleChapter == 1 && !game.Hud().stageResults.active, "real next chapter loads after skip");
+    int saved = 0, met = 0;
+    game.Civilians(&saved, &met);
+    Require(saved == result.civilians && met >= saved, "a chapter change preserves this run's civilian totals");
     Require(!game.Hud().stageResults.shown && game.Hud().stageResults.player[0].headshots == 0,
             "next stage starts fresh totals");
     for (int f = 0; f < 220; ++f) { replay.SetInput(0, {}); replay.SetInput(1, {}); replay.Step(); }

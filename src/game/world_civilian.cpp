@@ -816,7 +816,12 @@ bool World::Impl::CivWait(CivTask& c) {
                     }
                 }
                 if (!done) {
-                    if (((f & 0x80) && w.camPath == k.waitPath && w.camTime == k.waitTime) ||
+                    // A late boat rescue can start the wait for tick 1340 after the
+                    // Chapter 3 rail has stopped at 1350. It cannot tick again until
+                    // the boatman finishes. Keep live rails and other paths exact.
+                    const bool missedBoatCue = cfg.eventMode == 2 && runner->scene == 0 &&
+                        modeCur == 2 && runner->camera.ticksRemaining <= 0 && w.camTime > k.waitTime;
+                    if (((f & 0x80) && w.camPath == k.waitPath && (w.camTime == k.waitTime || missedBoatCue)) ||
                         ((f & 0x40000000) && players >= 1)) {
                         done = true;
                     } else {

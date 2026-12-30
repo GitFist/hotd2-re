@@ -1066,7 +1066,7 @@ void StIntro(World::Impl& w, Boss4Task& b, bool second) {
             c.flags |= 0x12;
             c.state = 7;
             c.sub = 0;
-            w.AnimBlendTo(b, 0x6B, 0, 0x16);
+            if (!w.cfg.portTyping) w.AnimBlendTo(b, 0x6B, 0, 0x16);
             w.bossActive = 1;  // 0x009CA0EA
         }
         return;
@@ -1209,6 +1209,15 @@ void St6(World::Impl& w, Boss4Task& b) {
 // 0x004944A0 (state 7): walk at the players; facing them (< 0x800) and past point 1: attack pick, state 4 sub 1
 void St7(World::Impl& w, Boss4Task& b) {
     Boss4Ctl& c = b.c;
+    if (w.cfg.portTyping) {
+        // Typing uses the poster and the trailing camera. The gun route's
+        // angle/waypoint check can keep it running for several seconds.
+        if (b.storyStarted && b.storyReveal.available()) {
+            c.state = 4;
+            c.sub = 0;
+        }
+        return;
+    }
     if (!(c.flags & 8) && !(b.anim.flags[0] & 1)) TurnToPlayers(w, b, 0x100);
     if (b.flags34 & 0x10000) return;
     int a = LocalAngle(w, b, b.pos[0] - w.playerPos[0], b.pos[2] - w.playerPos[2]);
@@ -1733,7 +1742,7 @@ void TickTypingStory(World::Impl& w, Boss4Task& b, uint32_t serial) {
         return;
     }
     b.storyReveal.tick();
-    if (b.storyDeadline < 0)
+    if (b.storyDeadline < 0 && !(b.flags34 & 0x10000000u))
         b.storyDeadline = int(TypingStrengthTimeFrames(b.story[b.storyReveal.line()].measure, w.rank));
     if (b.storyDeadline > 0) --b.storyDeadline;
     TypingStrengthPostersHud(w, serial, b.storyPresentationGeneration, b.story, b.storyReveal.line(),
@@ -1818,7 +1827,9 @@ void TaskBoss4(Task& t) {
     PhaseCheck(w, b);  // 0x00492790
     ViewPos(w, b, c.radius);  // 0x00409B70(+0x70)
     CameraSweep(w, b); // 0x00493090
-    if (c.flags & 2) {
+    // The Typing chase follows a different rail outside the gun arena.
+    // Clamping to that arena leaves Strength behind at the first corner.
+    if (!w.cfg.portTyping && (c.flags & 2)) {
         if (Wall(b.pos, c.pt[2], c.pt[3], 5.0f, 1) != 0) Wall(b.pos, c.pt[4], c.pt[5], 5.0f, 1);
         if (Wall(b.pos, c.pt[3], c.pt[4], 5.0f, 1) != 0) Wall(b.pos, c.pt[5], c.pt[2], 0.0f, 1);
     }
@@ -1917,8 +1928,11 @@ bool TypingBoss4(World::Impl& w, ActorTask& actor, TypingTargetSpec& out, bool c
         out.retain = true;
         out.token = 0x400000u + b->storyToken * 4u + b->storyReveal.line();
         out.word = &b->story[b->storyReveal.line()];
-        memcpy(out.view, b->anim.nodes[2].hit, 12);
-        if ((b->c.state == 4 || b->c.state == 20) && !(b->flags34 & 0x40008100u)) {
+        // The sentence is attached to the screen-space poster. Checking
+        // Strength's head here strands finished words around blind corners.
+        const auto& poster = w.typingHud.story.lines[b->storyReveal.line()];
+        memcpy(out.view, poster.view.data(), sizeof(out.view));
+        if (b->c.state == 4 || b->c.state == 20 || b->c.state == 16) {
             out.node = 2;
             if (complete) CompleteTypingStoryLine(w, *b);
         }

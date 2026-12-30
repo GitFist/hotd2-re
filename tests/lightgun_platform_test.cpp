@@ -44,7 +44,10 @@ static void NativeCursorConfinement() {
             Check(SDL_RaiseWindow(window), SDL_GetError());
             const bool foregroundAccepted = SetForegroundWindow(hwnd) != 0;
             auto focused = [&] { return SDL_GetKeyboardFocus() == window && GetForegroundWindow() == hwnd; };
-            for (int i = 0; i < 100 && !focused(); ++i) { pump(); SDL_Delay(10); }
+            // Allow a foreground test runner (or a user) to activate the first
+            // window when Windows denies background SetForegroundWindow calls.
+            const int attempts = focusTransition == 1 ? 3000 : 100;
+            for (int i = 0; i < attempts && !focused(); ++i) { pump(); SDL_Delay(10); }
             pump();
             if (!focused())
                 std::fprintf(stderr, "focus transition %d: SetForegroundWindow=%d, SDL focus=%d, native foreground=%d\n",
@@ -56,7 +59,9 @@ static void NativeCursorConfinement() {
             RECT expected{}, actual{};
             Check(GetClientRect(hwnd, &expected), "native client rectangle is readable");
             MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&expected), 2);
-            Check(GetClipCursor(&actual) && EqualRect(&actual, &expected), "Windows confines the cursor to the current client rectangle");
+            const bool equal=GetClipCursor(&actual) && EqualRect(&actual, &expected);
+            if(!equal)fprintf(stderr,"clip transition %d: actual %ld,%ld..%ld,%ld expected %ld,%ld..%ld,%ld\n",focusTransition,actual.left,actual.top,actual.right,actual.bottom,expected.left,expected.top,expected.right,expected.bottom);
+            Check(equal, "Windows confines the cursor to the current client rectangle");
             Check(SDL_GetWindowMouseGrab(window), "SDL owns the active mouse grab");
             Check(!SDL_GetWindowRelativeMouseMode(window) && !SDL_GetWindowKeyboardGrab(window),
                   "cursor confinement preserves absolute gun input and desktop keyboard shortcuts");
@@ -102,6 +107,20 @@ static void NativeCursorConfinement() {
         focus();
         confined();
         platform.SetGameImage({80, 0, 480, 274});
+        // The mouse must reach either edge of the picture without entering the
+        // side bars and becoming an off-screen gun report (issue #44).
+        pump();
+        RECT imageClip{80,0,560,274}, actualClip{};
+        MapWindowPoints(hwnd,nullptr,reinterpret_cast<POINT*>(&imageClip),2);
+        Check(GetClipCursor(&actualClip) && EqualRect(&actualClip,&imageClip),"native cursor is confined to the displayed image");
+        for (int x : {imageClip.left-100,imageClip.right+100}) {
+            Check(SetCursorPos(x,(imageClip.top+imageClip.bottom)/2),"move cursor towards an image edge");
+            POINT edge{};GetCursorPos(&edge);
+            Check(edge.x==(x<imageClip.left?imageClip.left:imageClip.right-1),"mouse stops on the playable edge");
+            float nx=0,ny=0;
+            Check(input::WindowToImage(float(edge.x-imageClip.left+80),float(edge.y-imageClip.top),{80,0,480,274},&nx,&ny),
+                  "both confined edges remain valid aiming coordinates");
+        }
         auto& guns = platform.Lightguns();
         guns.Feed("1111111111111111", -.1f, .5f, false, false, 1, 0);
         Check(!platform.Guns()->Player(0).onScreen && (platform.Guns()->Player(0).pressed & input::kTrigger),
@@ -152,6 +171,54 @@ int main(int argc, char** argv) {
         }
 
         platform.SetGameImage({80, 0, 480, 480});
+        int count = 0;
+        SDL_Window** windows = SDL_GetWindows(&count);
+        Check(windows && count == 1, "one hidden game window");
+        SDL_Window* window = windows[0];
+        SDL_free(windows);
+        Check(platform.SetCursorConfined(true), "confine hidden game to active image");
+        auto checkRect = [&](SDL_Rect expected) {
+            const auto* actual = SDL_GetWindowMouseRect(window);
+            Check(actual && SDL_RectsEqual(actual, &expected), "mouse restriction matches game image");
+        };
+        checkRect({80, 0, 480, 480});
+        // A normal mouse polls the OS cursor. Check confinement without
+        // moving the user's pointer, then feed exact samples via Raw Input.
+        SDL_Event event{};
+        event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        event.button.windowID = SDL_GetWindowID(window);
+        event.button.button = SDL_BUTTON_LEFT;
+        Check(SDL_PushEvent(&event), "queue mouse click");
+        for (platform::Event e; platform.PollEvent(&e);) {}
+        Check(source->Player(0).onScreen && (source->Player(0).pressed & input::kTrigger),
+              "desktop mouse remains inside the active picture");
+        event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+        Check(SDL_PushEvent(&event), "release mouse click");
+        for (platform::Event e; platform.PollEvent(&e);) {}
+        Check(platform.SetInput(platform::Input::RawInput, &error), error.c_str());
+        auto click = [&](float x, float y, bool relative = true) {
+            source->BeginFrame();
+            auto& raw = platform.Lightguns();
+            raw.Feed("1111111111111111", x, y, true, relative, 1, 0);
+            raw.Feed("1111111111111111", x, y, true, relative, 0, 1);
+            const auto ps = source->Player(0);
+            Check((ps.pressed & input::kTrigger) != 0, "edge click reaches gun trigger");
+            return ps;
+        };
+        const auto left = click(.01f, .5f), right = click(.99f, .5f);
+        Check(left.onScreen && left.x == 0 && right.onScreen && right.x > .99f && right.x < 1 &&
+              left.y == .5f && right.y == .5f, "both pillarbox edges stay shootable at the aimed height");
+        platform.SetGameImage({0, 60, 640, 360});
+        checkRect({0, 60, 640, 360});
+        const auto top = click(.5f, .01f), bottom = click(.5f, .99f);
+        Check(top.onScreen && top.y == 0 && bottom.onScreen && bottom.y > .99f && bottom.y < 1,
+              "both letterbox edges stay shootable");
+        platform.SetGameImage({80, 0, 480, 480});
+        checkRect({80, 0, 480, 480});
+        Check(!click(.01f, .5f, false).onScreen, "absolute light guns retain offscreen reloads");
+        Check(platform.SetCursorConfined(false) && !SDL_GetWindowMouseRect(window), "menu releases image restriction");
+        Check(!click(.01f, .5f).onScreen, "menu clicks in bars are not moved onto the picture");
+        Check(platform.SetInput(platform::Input::Mouse, &error), error.c_str());
         Check(platform.SetCursorVisible(false), "hide before input switch");
         Check(platform.SetInput(platform::Input::RawInput, &error), error.c_str());
         Check(platform.Guns() == source && platform.CurrentInput() == platform::Input::RawInput,

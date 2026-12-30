@@ -2,7 +2,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -168,7 +170,7 @@ public:
     input::GunSource* inner = nullptr;
     SDL_Window* window = nullptr;
     input::ImageRect image;
-    bool mapped = false, gameSpace = false;
+    bool mapped = false, gameSpace = false, cursorConfined = false;
 
     const char* Name() const override { return inner ? inner->Name() : "none"; }
     void BeginFrame() override {
@@ -176,14 +178,25 @@ public:
     }
     input::PlayerState Player(int index) const override {
         input::PlayerState ps = inner ? inner->Player(index) : input::PlayerState{};
-        if (!ps.connected || !mapped || !window || gameSpace) return ps;
-        int w = 1, h = 1;
-        SDL_GetWindowSizeInPixels(window, &w, &h);
-        float gx, gy;
-        const bool inside = input::WindowToImage(ps.x * static_cast<float>(w), ps.y * static_cast<float>(h), image, &gx, &gy);
-        ps.x = gx;
-        ps.y = gy;
-        ps.onScreen = ps.onScreen && inside;
+        if (!ps.connected || !mapped || !window) return ps;
+        if (!gameSpace) {
+            int w = 1, h = 1;
+            SDL_GetWindowSizeInPixels(window, &w, &h);
+            float gx, gy;
+            const bool inside = input::WindowToImage(ps.x * float(w), ps.y * float(h), image, &gx, &gy);
+            ps.x = gx;
+            ps.y = gy;
+            ps.onScreen = ps.onScreen && inside;
+        }
+        // A sampled desktop pointer can predate the active clip after a
+        // resize or focus change. Apply the same bounds to both mouse paths
+        // after polling. Absolute guns and touch retain offscreen reloads.
+        if (cursorConfined && (!gameSpace || ps.relative) && !ps.onScreen &&
+            image.w > 0 && image.h > 0 && std::isfinite(ps.x) && std::isfinite(ps.y)) {
+            ps.x = std::clamp(ps.x, 0.f, float(image.w - 1) / image.w);
+            ps.y = std::clamp(ps.y, 0.f, float(image.h - 1) / image.h);
+            ps.onScreen = true;
+        }
         return ps;
     }
 };
@@ -482,13 +495,20 @@ bool Platform::PollEvent(Event* e) {
                         m.gamepads.SetButton(slot, binding.game, ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
             }
             continue;
-#ifndef _WIN32
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            if (ev.window.windowID != SDL_GetWindowID(m.window)) continue;
+            if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED && m.mapped.cursorConfined) {
+                // Another SDL window can take the active grab away. Reapply
+                // the gameplay request when our window receives focus again.
+                SDL_SetWindowMouseGrab(m.window, false);
+                SetCursorConfined(true);
+            }
+#ifndef _WIN32
             m.activeNow = ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
             if (focusChange()) return true;
-            continue;
 #endif
+            continue;
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             e->type = Event::Type::Quit;
@@ -613,7 +633,28 @@ bool Platform::CursorVisible() const {
 }
 bool Platform::SetCursorConfined(bool confined) {
     if (!impl_->sdlVideo || !impl_->window) return false;
-    return SDL_SetWindowMouseGrab(impl_->window, confined);
+    // A 4:3 game in a fullscreen desktop has side bars. Keeping the mouse in
+    // the window lets it enter those bars, which the gun mapper treats as an
+    // off-screen shot (and otherwise snaps to 0,0). Confine it to the picture.
+    SDL_Rect rect{};
+    const bool image = confined && impl_->mapped.mapped;
+    if (image) {
+        int ww = 1, wh = 1, pw = 1, ph = 1;
+        SDL_GetWindowSize(impl_->window, &ww, &wh);
+        SDL_GetWindowSizeInPixels(impl_->window, &pw, &ph);
+        const auto& r = impl_->mapped.image;
+        rect.x = static_cast<int>(std::ceil(double(r.x) * ww / std::max(pw, 1)));
+        rect.y = static_cast<int>(std::ceil(double(r.y) * wh / std::max(ph, 1)));
+        rect.w = std::max(1, static_cast<int>(double(r.x + r.w) * ww / std::max(pw, 1)) - rect.x);
+        rect.h = std::max(1, static_cast<int>(double(r.y + r.h) * wh / std::max(ph, 1)) - rect.y);
+    }
+    const SDL_Rect* current = SDL_GetWindowMouseRect(impl_->window);
+    const bool sameRect = image ? current && SDL_RectsEqual(current, &rect) : !current;
+    if (!sameRect && !SDL_SetWindowMouseRect(impl_->window, image ? &rect : nullptr)) return false;
+    if (impl_->mapped.cursorConfined == confined && SDL_GetWindowMouseGrab(impl_->window) == confined) return true;
+    if (!SDL_SetWindowMouseGrab(impl_->window, confined)) return false;
+    impl_->mapped.cursorConfined = confined;
+    return true;
 }
 bool Platform::SetInput(Input mode, std::string* error) {
     auto& m=*impl_;
@@ -728,6 +769,7 @@ void Platform::SetGameImage(const input::ImageRect& image) {
     m.touch.config.displayW = static_cast<float>(w);
     m.touch.config.displayH = static_cast<float>(h);
     m.lightguns.SetImage(float(image.x)/w,float(image.y)/h,float(image.w)/w,float(image.h)/h);
+    if (m.mapped.cursorConfined) SetCursorConfined(true);
 }
 
 bool Platform::OpenReleasePage() {

@@ -214,20 +214,20 @@ uint32_t WorldHash(const game::World& w) {
 }
 
 // Public releases advance by one tenth: 1.0, 1.1, ... 1.9, 2.0.
-const char* const kReleaseVersion = "2.3";
+const char* const kReleaseVersion = "2.4";
 // Internal build labels retain the date format understood by already-installed
 // updaters. Advance these and kUpdateBuildName when publishing each release.
 // kBuildId is exchanged in the netplay handshake: bump it when game/protocol
 // changes affect compatibility, independently of the public release version.
 #if INTPTR_MAX == INT64_MAX
-constexpr uint32_t kBuildId = 2026110600;
-const char* const kBuildName = "2026 11 10 A";
+constexpr uint32_t kBuildId = 2026123000;
+const char* const kBuildName = "2026 12 30 A";
 #else
-constexpr uint32_t kBuildId = 2026110601;
-const char* const kBuildName = "2026 11 10 NS32 A";
+constexpr uint32_t kBuildId = 2026123001;
+const char* const kBuildName = "2026 12 30 NS32 A";
 #endif
 // Release ordering is architecture-independent; keep this in step with build labels.
-const char* const kUpdateBuildName = "2026 11 10 A";
+const char* const kUpdateBuildName = "2026 12 30 A";
 const char* const kRejoinTicket = "hotd2re_rejoin.bin";
 
 // The lobby server (server/lobby): "host:port"; hotd2re_settings.ini lobby=, HOTD2_LOBBY or --lobby override it.
@@ -630,7 +630,7 @@ std::vector<ScriptLine> LoadScript(const std::string& path) {
 }
 
 // World::Hud -> game::HudState (the HUD layouts read the original's globals; see game/hud.h for each field).
-game::HudState MakeHudState(const game::World& world, const game::WorldInput in[2], int modeAge, uint32_t blink, bool freePlay,
+game::HudState MakeHudState(const game::World& world, const game::WorldInput in[2], int modeAge, uint32_t blink,
                            bool showScores = false) {
     const auto& h = world.Hud();
     const auto options = world.GetPortGameOptions();
@@ -646,7 +646,7 @@ game::HudState MakeHudState(const game::World& world, const game::WorldInput in[
     s.flags5900 = h.flags5900;
     // credit line (0x00406CE0): free play, or the shared credits 0x009C8E60 and the coin state 0x00407060 sets: 0 none,
     // 1 fewer than a start costs (0x009C8E78), 2 enough ("PRESS START")
-    s.freePlay = freePlay ? 1 : 0;
+    s.freePlay = h.freePlay ? 1 : 0;
     s.continueCount = h.continueShown;  // as the CONTINUE screen task drew it this frame (-1: not drawn)
     for (int p = 0; p < 2; ++p) {
         const auto& w = h.player[p];
@@ -667,7 +667,7 @@ game::HudState MakeHudState(const game::World& world, const game::WorldInput in[
         d.gunPosX = in[p].x;
         d.gunPosY = in[p].y;
         d.credits = static_cast<uint32_t>(h.credits);
-        d.coinState = freePlay ? 2 : h.credits == 0 ? 0 : 2;  // (a start costs 0x009C8E78 = 1: state 1 never shows)
+        d.coinState = h.freePlay ? 2 : h.credits == 0 ? 0 : 2;  // (a start costs 0x009C8E78 = 1: state 1 never shows)
     }
     return s;
 }
@@ -3053,7 +3053,7 @@ int main(int argc, char** argv) {
                     const uint32_t rawKeys = p == kb ? frameKeys : 0;
                     const bool inGame = world.GameMode() == 6 && !world.Hud().stageResults.active &&
                                         !world.PortTypingReportActive() && (world.Hud().flags5900 & 0x18) == 0;
-                    const bool activePlayer = world.Hud().player[p].state == 5;
+                    const bool activePlayer = play::EnterFires(world, p);
                     const bool typingGameplay = play::TypingGameplayKeyboard(world.PortTypingActive(),world.PortTypingReportActive(),
                                                                               world.Hud().subState,world.Hud().stageResults.shown);
                     const uint32_t keys = play::WorldKeyboardBits(rawKeys, inGame, activePlayer,typingGameplay);
@@ -3087,7 +3087,7 @@ int main(int argc, char** argv) {
                     if (menuWasOpen) {  // the pause menu took this frame's input (the world ignores all but start while paused)
                         in[p].held = in[p].pressed = 0;
                         in[p].fired = in[p].offscreen = false;
-                        if (menuInjectStart && p == menuPausePlayer) in[p].pressed = 0x8;  // device record +0x10 start
+                        if (menuInjectStart && p == menuPausePlayer) in[p].pressed = game::kPortPauseButton;
                     }
                     if (pageWasOpen) {  // the display page over the Options screen took this frame's input
                         in[p].held = in[p].pressed = 0;
@@ -3100,16 +3100,16 @@ int main(int argc, char** argv) {
                 const int p = keyboardPlayer();
                 const bool inGame = world.GameMode() == 6 && !world.Hud().stageResults.active && (world.Hud().flags5900 & 0x18) == 0;
                 in[p] = game::WorldInput{};
-                in[p].held = play::WorldKeyboardBits(frameKeys, inGame, world.Hud().player[p].state == 5);
-                in[p].pressed = play::WorldKeyboardBits(scriptedKeyEdges, inGame, world.Hud().player[p].state == 5);
+                in[p].held = play::WorldKeyboardBits(frameKeys, inGame, play::EnterFires(world, p));
+                in[p].pressed = play::WorldKeyboardBits(scriptedKeyEdges, inGame, play::EnterFires(world, p));
                 if (menuWasOpen || pageWasOpen) in[p].held = in[p].pressed = 0;
                 netPresent[p] = true;
             }
             if (!netplay && headless && !keyScript.empty() && !menuWasOpen && !pageWasOpen) {
                 const int p = keyboardPlayer();
                 const bool playing = world.GameMode() == 6;
-                in[p].held |= play::WorldKeyboardBits(frameKeys, playing, world.Hud().player[p].state == 5);
-                in[p].pressed |= play::WorldKeyboardBits(scriptedKeyEdges, playing, world.Hud().player[p].state == 5);
+                in[p].held |= play::WorldKeyboardBits(frameKeys, playing, play::EnterFires(world, p));
+                in[p].pressed |= play::WorldKeyboardBits(scriptedKeyEdges, playing, play::EnterFires(world, p));
             }
             if (!headless && !active && script.empty()) {
                 // Keep sending neutral local input while the world and remote player advance. Desktop clicks and
@@ -3606,7 +3606,7 @@ int main(int argc, char** argv) {
                 if (net.PlayingAlone() && menuInjectStart && menuPausePlayer == netRemote) {
                     // The remaining player may resume a pause left by the disconnected player.
                     netRemoteIn.present = true;
-                    netRemoteIn.in.pressed |= 0x8;
+                    netRemoteIn.in.pressed |= game::kPortPauseButton;
                 }
                 if (netHaveLocal && netLocalIn.present) world.SetInput(netLocal, netLocalIn.in);
                 if (netRemoteIn.present) {
@@ -3717,7 +3717,7 @@ int main(int argc, char** argv) {
                 static bool loaded = (tables.Load(assets.Exe()), true);
                 (void)loaded;
                 game::HudState ls =
-                    MakeHudState(world, in, modeAge, world.Hud().paused ? blink : world.Hud().frameCounter, credits < 0, scoreDisplay.Enabled());
+                    MakeHudState(world, in, modeAge, world.Hud().paused ? blink : world.Hud().frameCounter, scoreDisplay.Enabled());
                 std::vector<game::SpriteDef> all = WorldSprites(world.Hud());
                 const auto hud = HudSprites(ls, world.Hud(), volumes.display.showCrosshairs);
                 all.insert(all.end(), hud.begin(), hud.end());
@@ -4031,7 +4031,7 @@ int main(int argc, char** argv) {
         const bool previewHidden = optionsPage.IsOpen() ? optionsPage.UiHidden() : menu.DisplayOpen() ? menu.Display().UiHidden() : false;
         auto appendMenuCrosshairs = [&] {
             if (previewHidden) return;
-            auto hs = MakeHudState(world, in, modeAge, blink, credits < 0);
+            auto hs = MakeHudState(world, in, modeAge, blink);
             std::vector<game::SpriteDef> defs;
             for (int p = 0; p < 2; ++p)
                 if (in[p].kind == 1 && (netplay || (deviceForPlayer(p) >= 0 && guns && guns->Player(deviceForPlayer(p)).connected))) {
@@ -4312,7 +4312,7 @@ int main(int argc, char** argv) {
             }
         } else {
             vp = scene.BuildFromWorld(renderer, world);
-            game::HudState hs = MakeHudState(world, in, modeAge, blink, credits < 0, scoreDisplay.Enabled());
+            game::HudState hs = MakeHudState(world, in, modeAge, blink, scoreDisplay.Enabled());
             std::vector<game::SpriteDef> defs = noHud ? std::vector<game::SpriteDef>() : WorldSprites(world.Hud());
             const auto hud = noHud || world.PortTypingActive() || world.PortTypingReportActive() ? std::vector<game::SpriteDef>()
                                                               : HudSprites(hs, world.Hud(), volumes.display.showCrosshairs);
@@ -4331,7 +4331,7 @@ int main(int argc, char** argv) {
             // Game_UpdatePause 0x0040E500 sets the near plane to 0.001 (0x004194C0) before the PAUSE label
             if (!noHud) sprites = screens.Draws(world.Hud());                   // front-end bitmap screens first
             static const bool noTexRes = getenv("HOTD2_NO_TEXRES") != nullptr;  // comparisons: every sprite file loaded
-            const bool nativeGameplaySprites=world.GameMode()==6 && !world.Hud().paused && !world.PortTypingActive() &&
+            const bool nativeGameplaySprites=(world.GameMode()==6 || world.Hud().routeMapScroll>=0) && !world.Hud().paused && !world.PortTypingActive() &&
                 !world.PortTypingReportActive() && lobby.page==Lobby::kOff;
             const auto spr = scene.MakeSpriteDraws(defs, world.Hud().paused ? 0.001f : 0.8f,
                 noTexRes ? nullptr : &world.Hud().texFiles,nativeGameplaySprites);

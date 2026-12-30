@@ -306,17 +306,11 @@ int PendingAxes(World::Impl& w) {
     int count=0;
     for(Task* task:w.ts.Live()) {
         if(auto* e=dynamic_cast<EnemyTask*>(task->data.get())) {
-            if(e->behaviour==7&&(e->anim.kind==0x13||e->anim.kind==0x14)) {
-                const int m5=w.typingReference.NativeEnemyModel(e->anim.kind,5,e->anim.nodes[5].model);
-                const int m8=w.typingReference.NativeEnemyModel(e->anim.kind,8,e->anim.nodes[8].model);
-                if(e->anim.kind==0x13) {
-                    count+=SourceModelIn(w,m5,0x221F,0x2223);
-                    count+=SourceModelIn(w,m8,0x2217,0x221B);
-                } else {
-                    count+=SourceModelIn(w,m5,0x2251,0x2254);
-                    count+=SourceModelIn(w,m8,0x224A,0x224D);
-                }
-            }
+            // Native throwers use behaviour 33 until their last throw
+            // finishes. Their flying axes are ThrownTask, not HeldTask.
+            if (e->fn == 0x0045A4F0) {
+                if (e->behaviour == 1 || e->behaviour == 2) ++count;
+            } else if (e->behaviour == 33 && e->sub < 5 && (e->anim.kind == 0x13 || e->anim.kind == 0x14)) ++count;
         } else if(auto* held=dynamic_cast<HeldTask*>(task->data.get())) {
             if(held->state!=3)count+=SourceModelIn(w,held->model,0x271,0x278);
         }
@@ -546,7 +540,6 @@ void TypingDrillGameMistype(World::Impl& w,uint32_t serial) {
         for(Task* task:w.ts.Live())if(task->serial==serial)
             if(auto* actor=dynamic_cast<ActorTask*>(task->data.get())) {
                 actor->typingFlags|=0x400;actor->typingFrameColor=0;
-                if(s.exercise==6)actor->flags34|=0x08000000;
             }
         w.typingCachedTargets.erase(serial);w.typing.cancelSelection();
         if(s.exercise==8)if(auto* d=Supervisor(w))d->pendingEnd=TypingDrillEndReason::Mistype;

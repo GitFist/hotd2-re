@@ -1071,7 +1071,9 @@ void StoreDraw(World::Impl& w, HordeState& h) {
     for (int p = 0; p < 2; ++p) {
         if (!PlayerIn(w, p) || w.input[p].kind != 1) continue;
         const int id = exe.S16(0x00579F58 + static_cast<uint32_t>(p * 4) * 2);
-        PortSprite(w, id, static_cast<float>(w.input[p].x), static_cast<float>(w.input[p].y), 0.9f, 1.0f, 1.0f, 0, 0xA);
+        const auto& in = w.input[p];
+        const int x = in.x + (in.deviceMode == kPortWideGunMode ? 320 - kPortWideGunBias : 0);
+        PortSprite(w, id, static_cast<float>(x), static_cast<float>(in.y), 0.9f, 1.0f, 1.0f, 0, 0xA);
     }
 }
 
@@ -1085,8 +1087,12 @@ void StoreFrame(World::Impl& w, HordeState& h) {
         if (!PlayerIn(w, p)) continue;
         if (!h.ready[p]) allReady = false;
         const uint32_t trig = p == 0 ? 0x4u : 0x40000u, start = p == 0 ? 0x8u : 0x80000u;  // 0x009C9028: 4 trigger, 8 start
-        if (w.input[p].kind == 1) {
-            const float x = static_cast<float>(w.input[p].x) - kGridX, y = static_cast<float>(w.input[p].y) - kGridY;
+        if (w.input[p].kind == 1 && !w.input[p].offscreen) {
+            // The store shares gameplay's replicated gun input. Decode the
+            // wide ray into the centered 640x480 shop, also for remote players.
+            const auto& in = w.input[p];
+            const int pointerX = in.x + (in.deviceMode == kPortWideGunMode ? 320 - kPortWideGunBias : 0);
+            const float x = static_cast<float>(pointerX) - kGridX, y = static_cast<float>(in.y) - kGridY;
             if (x >= 0 && y >= 0) {
                 const int col = static_cast<int>(x / kCellW), row = static_cast<int>(y / kCellH);
                 if (col < kGridCols && row < kGridRows) h.pointerRow[p] = row * kGridCols + col;

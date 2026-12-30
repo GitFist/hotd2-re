@@ -244,7 +244,14 @@ void Beh33(World::Impl& w, EnemyTask& e) {
             e.behaviour = 0x1A;
             e.sub = 1;
             e.counter1334 = 0;
-            w.Note("enemy behaviour 33 -> 0x1A (+0x1374..+0x1380 from P words 4, 5, 6, 8) not modelled");
+            // 0x004594BB: this transition skips behaviour 26's setup. The
+            // thrower's landing point/gravity use different record words.
+            for (int i = 0; i < 3; ++i) {
+                const int32_t value = e.P(4 + i);
+                memcpy(&e.scriptedJumpTarget[i], &value, 4);
+            }
+            const int32_t gravity = e.P(8);
+            memcpy(&e.scriptedJumpGravity, &gravity, 4);
             if (e.variant == 7) e.variant = 5;
             return;
         }

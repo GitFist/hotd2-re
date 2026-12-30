@@ -1411,11 +1411,15 @@ void World::Impl::AnimatedPropMesh(ActorTask& a, const AnimatedProp& p, const Pr
 static int JumpSetup(EnemyTask& e, const float from[3], const float to[3], float g) {
     int n = 0;
     float v = 0, y = from[1];
-    while (to[1] < y) {
+    // A malformed jump must neither spin forever nor divide by zero. Keep
+    // the original per-tick rounding for all authored falls.
+    if (!(g > 0) || !std::isfinite(g)) g = 0;
+    while (g > 0 && to[1] < y && n < 4096) {
         v = v - g;
         ++n;
         y = v + y;
     }
+    if (n == 0 || to[1] < y) { n = 1; g = 0; }
     e.acc[1] = -g;
     e.acc[0] = e.acc[2] = 0;
     const float fn = static_cast<float>(n);
@@ -1488,19 +1492,19 @@ void World::Impl::EnemyBeh26(EnemyTask& e) {
     case 0: {
         e.flags34 |= 0x2000;
         e.counter1334 = e.P(1);
+        for (int i = 0; i < 3; ++i) {
+            const int32_t value = e.P(2 + i);
+            memcpy(&e.scriptedJumpTarget[i], &value, 4);
+        }
+        const int32_t gravity = e.P(5);
+        memcpy(&e.scriptedJumpGravity, &gravity, 4);
         ++e.sub;
         [[fallthrough]];
     }
     case 1: {
         if (0 <= --e.counter1334) return;
-        float to[3], g;
-        const int32_t a = e.P(2), b = e.P(3), c = e.P(4), d = e.P(5);
-        memcpy(&to[0], &a, 4);
-        memcpy(&to[1], &b, 4);
-        memcpy(&to[2], &c, 4);
-        memcpy(&g, &d, 4);
         const float from[3] = { e.pos[0], e.pos[1], e.pos[2] };
-        e.counter1330 = JumpSetup(e, from, to, g);
+        e.counter1330 = JumpSetup(e, from, e.scriptedJumpTarget, e.scriptedJumpGravity);
         if (e.flags34 & 0x1000000) AnimBlendTo(e, 0x399, 0, 5);
         else AnimBlendTo(e, 0x3BB, 0, 1);
         ++e.sub;

@@ -678,13 +678,12 @@ void TypingStrengthPostersHud(World::Impl& w, uint32_t owner, uint32_t generatio
     story.deadline = deadline; story.bossState = bossState;
     if (story.lastFrame == w.frame) return;
     story.lastFrame = w.frame;
-    ++story.age;
     const float top = (-40 / w.focal) * 35;
     for (unsigned i = 0; i < 4; ++i) {
         auto& poster = story.lines[i];
         if (i < line) { poster.phase = 4; poster.enabled = false; continue; }
         if (poster.phase >= 4) continue;
-        if (i == 0 && story.age > 180 && bossState != 20) poster.enabled = true;
+        if (i == 0) poster.enabled = true;
         if (!poster.enabled) continue;
         if (poster.phase == 0) poster.phase = 1;
         if (poster.phase == 1) {

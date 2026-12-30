@@ -698,7 +698,54 @@ void BossVariants(const char* dir) {
     }
 }
 
+void StrengthArcade(const char* dir) {
+    game::ExeImage exe;
+    Require(exe.Load((std::filesystem::path(dir) / "Hod2.exe").string()), "read Strength arenas");
+    for (int selector : {5, 6}) for (bool type : {true, false}) {
+        auto cfg = Config();
+        cfg.eventMode = 3;
+        cfg.scene = exe.S16(0x0055CBBC + uint32_t(selector) * 4 + 2);
+        cfg.typingOriginal = false;
+        game::World world;
+        Start(world, dir, cfg);
+        int entered = -1, first = -1, last = -1, completed = 0;
+        bool hit = false;
+        for (int frame = 0; frame < 7000 && world.Events().mode == 3 && world.GameMode() == 6; ++frame) {
+            const auto& camera = world.Events().camera;
+            if (camera.camId == 0x40DB || camera.camId == 0x40DC) {
+                if (entered < 0) entered = frame;
+                // The event camera can still settle during the introduction.
+                if (first < 0) for (const auto& enemy : world.Enemies(false, true))
+                    if (enemy.hp == 300)
+                        Require(enemy.motion != 0x6B && enemy.motion != 0x6D,
+                                "chase waits for the first sentence", &world);
+            }
+            if (first >= 0 && world.Hud().player[0].lives < cfg.livesSetting) { hit = true; break; }
+            game::WorldInput in;
+            for (const auto& p : world.PortTypingPrompts()) if (p.boss) {
+                if (first < 0) first = frame;
+                Require(!p.waiting, "Strength accepts a completed line even around a corner", &world);
+                if (last >= 0) {
+                    Require(frame - last <= 76, "next poster opens on time", &world);
+                    last = -1;
+                }
+                if (type && frame % 6 == 0) {
+                    in.typingText = p.text.substr(p.progress, 1);
+                    if (p.progress + 1 == p.text.size()) { ++completed; last = frame; }
+                }
+                break;
+            }
+            world.SetInput(0, in); world.SetInput(1, {}); world.Step();
+        }
+        Require(entered >= 0 && first > entered && first - entered <= 76, "prompt follows the first bounce", &world);
+        if (type) Require(!hit && completed == 12 && world.Events().mode != 3,
+                          "three complete stories beat Strength at human typing speed", &world);
+        else Require(hit, "an expired line still allows Strength to reach the player", &world);
+    }
+}
+
 void HumanRateBosses(const char* dir) {
+    StrengthArcade(dir);
     game::ExeImage exe;
     Require(exe.Load((std::filesystem::path(dir) / "Hod2.exe").string()), "read human-rate boss fixtures");
     uint64_t totalWaitingFrames = 0;

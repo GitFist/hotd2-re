@@ -266,6 +266,7 @@ struct WorldHud {
     int portModelViewerRequests = 0; // Extras opens the local model gallery
     int portDisplayRequests = 0;  // port only: the options screen's "Display Settings" row confirmed that many times (play.exe
                                   // shows its display page over the screen while the row count grows)
+    bool freePlay = true;     // current run's credit policy, including gameplay options
     int credits = 0;          // 0x009C8E60 (shared credits; a join / continue without free play takes coinsStart /
                               // coinsContinue, 0x00406E10)
     int gameOverTimer = 0;    // 0x009CA0F8 in game mode 7 (counts down; sub-state 1: 200 frames, sub-state 3: 180)
@@ -349,6 +350,7 @@ struct WorldHud {
 // Per-player device input of one frame, as the hook / port input layer writes it for a gun slot (Input_Poll mode 5/6
 // writes, then Input_LatchShots 0x0041EB30 / Game_UpdateShots 0x0040CE70 / Gun_UpdateRecords 0x0040CBB0 run inside
 // the world). Players without a gun device keep kind 0 (pad / keyboard cursor, not driven) or -1 (no device).
+constexpr uint32_t kPortPauseButton = 0x100;  // distinct from Start/Continue, within the replicated 12-bit input
 struct WorldInput {
     int kind = 0;             // player +0x125: 1 gun, 0 pad / keyboard, -1 none
     int deviceMode = 6;       // 0x00588E24 / 0x007DC698: 6 = fixed calibration (Hod2.ini default), else per-player

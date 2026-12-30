@@ -664,23 +664,22 @@ int main(int argc, char** argv) {
     world.typing.reset();
     const std::array<game::TypingWordRecord, 4> storyWords = {{{20,0,"One",{}}, {20,0,"Two",{}},
                                                            {20,0,"Three",{}}, {20,0,"Four",{}}}};
-    for (int age = 1; age <= 254; ++age) {
+    for (int age = 1; age <= 74; ++age) {
         ++world.frame; ++world.frameCounter2BAC;
-        game::TypingStrengthPostersHud(world, 777, 1, storyWords, 0, age == 254, -1, 4);
+        game::TypingStrengthPostersHud(world, 777, 1, storyWords, 0, age == 74, -1, 4);
         world.draws.clear(); world.hudSprites.clear();
         game::TypingWordHud(world);
-        if (age == 180) Require(!world.typingHud.story.lines[0].enabled, "Strength preview waits the source one-hundred-eighty ticks");
-        if (age == 181) Require(world.typingHud.story.lines[0].phase == 1 &&
+        if (age == 1) Require(world.typingHud.story.lines[0].phase == 1 &&
                                world.typingHud.story.lines[0].bounce == 1 &&
                                std::any_of(world.draws.begin(),world.draws.end(),[](const auto& draw) {
                                    return draw.fn == 0x0048B190 && draw.light.color[0] == .1f;
                                }), "Strength begins its original closed-word bounce before accepting input");
-        if (age == 241) Require(world.typingHud.story.lines[0].phase == 2 && world.typingHud.story.lines[0].view[0] == 0,
+        if (age == 61) Require(world.typingHud.story.lines[0].phase == 2 && world.typingHud.story.lines[0].view[0] == 0,
                                "Strength finishes the source sixty-one-tick horizontal bounce at center");
     }
     Require(world.typingHud.story.lines[0].phase == 3 && world.typingHud.story.lines[1].phase == 1 &&
             world.typingHud.story.lines[1].bounce == 1,
-            "Strength reveals the first line and starts the next poster's overlapping bounce at tick254");
+            "Strength reveals the first line and starts the next poster's overlapping bounce at tick 74");
     for (int age = 0; age < 200 && world.typingHud.story.lines[1].phase != 3; ++age) {
         ++world.frame; ++world.frameCounter2BAC;
         game::TypingStrengthPostersHud(world, 777, 1, storyWords, 1, false, -1, 4);

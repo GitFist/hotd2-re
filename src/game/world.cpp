@@ -891,7 +891,15 @@ void World::Impl::StartStage(const WorldConfig& c) {
     if (gameMode == 6) flags5900 = 3;
     paused = false;
     camPlayerWrites = 0;  // (a new event runner counts its camera's writes from 0)
-    if (gameMode == 6) memset(routeRec, 0xFF, sizeof(routeRec));  // 0x0045FF5F
+    if (gameMode == 6) {
+        memset(routeRec, 0xFF, sizeof(routeRec));  // 0x0045FF5F
+        // New games reuse this World. Later chapters restore the current
+        // run's totals and rescue cast from ApplyCarry below.
+        rescueTotal = civTotal = 0;
+        memset(rescueCount, 0, sizeof(rescueCount));
+        memset(rescueKinds, 0, sizeof(rescueKinds));
+        memset(civCount, 0, sizeof(civCount));
+    }
     routeCount = 0;                                               // Stage_ResetState: 0x009A5C30 = 0
     pauseHist[0] = pauseHist[1] = false;
     for (Player& P : player) {  // 0x0040D220 (from Stage_ResetState): both gun records' aim cleared

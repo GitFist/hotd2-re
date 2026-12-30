@@ -74,13 +74,16 @@ float TypingStrengthNextCameraTick(float currentTick, bool secondArena, bool hol
 // waits for the preceding line's completion, followed by a sixty-frame hold.
 class TypingStrengthReveal {
 public:
-    void reset() { line_ = 0; wait_ = 254; nextBounce_ = 0; finished_ = false; }
+    // The fight has already played its intro. Show the first poster as
+    // soon as the camera is live, allowing its bounce and rise to finish.
+    static constexpr unsigned kFirstLineTicks = 74;
+    void reset() { line_ = 0; wait_ = kFirstLineTicks; nextBounce_ = 0; finished_ = false; }
     void tick();
     bool completeLine(); // True only when the fourth available line completes.
     bool available() const { return wait_ == 0 && !finished_; }
     unsigned line() const { return line_; }
 private:
-    unsigned line_ = 0, wait_ = 254, nextBounce_ = 0;
+    unsigned line_ = 0, wait_ = kFirstLineTicks, nextBounce_ = 0;
     bool finished_ = false;
 };
 

@@ -189,6 +189,8 @@ struct EnemyTask : ActorTask {
     uint32_t flags136C = 0;    // +0x136C
     float walkDistance = 0;    // +0x1370 behaviour 15 walk length (record param 1, raw bits)
     float walked = 0;          // +0x1374
+    float scriptedJumpTarget[3] = {}; // +0x1374..+0x137C, behaviour 26's prepared landing point
+    float scriptedJumpGravity = 0;    // +0x1380, also prepared by behaviour 33 before entering sub-state 1
     uint32_t splashList = 0;   // +0x13A0 exe VA of the death-motion splash tick list (0x004563F0)
     float jumpStart[3] = {};   // +0x13C0
     float jumpTarget[3] = {};  // +0x13CC
@@ -401,7 +403,7 @@ struct World::Impl : public EventHost, public CrtRand::Observer {
         struct StoryPosters {
             uint32_t owner = 0, generation = 0;
             unsigned line = 0;
-            int age = 0, lastFrame = -1, deadline = -1, bossState = 0;
+            int lastFrame = -1, deadline = -1, bossState = 0;
             bool active = false, available = false;
             std::array<StoryLine, 4> lines;
         } story;

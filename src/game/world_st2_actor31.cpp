@@ -2208,6 +2208,10 @@ void TaskActor31(Task& t) {
     // (the body point here comes from the world-space skeleton, not the original's model-view chain, so it is ulps
     // off anyway; the port's old summation order fits the captures' knock-back / draws better: st2 +54, st6 +94 frames)
     mx::TransformWorldOrder(w.cam.view, a.body, a.viewPos);
+    // Accuracy 3 keeps an assigned word playable through wall jumps and
+    // landing recovery. Leave the pre-entrance and death gates intact.
+    if (w.typingDrillGame.exercise == 8 && TypingDrillGameRunning(w) &&
+        a.hp > 0 && w.typingCachedTargets.count(t.serial)) a.flags34 &= ~0x100u;
     w.RegisterTarget(&a);
     a.body[1] = 0.0f + a.body[1];
     w.SyncLock(a);

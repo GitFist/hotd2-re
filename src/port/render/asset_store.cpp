@@ -16,6 +16,12 @@
 namespace port {
 
 namespace {
+// st2_14 is the TV broadcast's composite, including the intact Sunset Bridge
+// and water. Older banks map it to combat objects 6712/6710, which have a broken
+// bridge and omit the water patch. Keep its authored geometry and native texture
+// mappings; those combat objects remain valid for the later boss encounter.
+bool AuthoredTvGeometry(uint32_t id) { return id == 6180; }
+
 void RecolorBlood(RgbaImage& image, BloodColor color) {
     // Rotate the red artwork's hue, preserving each texel's value, saturation and
     // alpha. Neutral highlights and other non-red details keep their original RGB.
@@ -287,6 +293,7 @@ bool AssetStore::SetNaomiGraphics(bool enabled,std::string* error) {
 }
 
 bool AssetStore::NaomiModelById(uint32_t id,game::Model& out,std::string* polName) const {
+    if(AuthoredTvGeometry(id))return false;
     if(!naomiGraphics_||!NaomiAvailable()||id>=0x4000)return false;
     uint16_t file=0;if(!exe_.Read(0x004E83B4+id*2,&file,2))return false;
     const auto name=exe_.CStr(exe_.U32(0x004D0EF4+file*4));const auto list=exe_.U32(0x004E794C+file*4);
@@ -301,7 +308,7 @@ bool AssetStore::NaomiModelById(uint32_t id,game::Model& out,std::string* polNam
 
 bool AssetStore::NaomiModelSourceById(uint32_t id,std::string* nativeBank,uint32_t* nativePart,uint32_t* evidence) const {
     if(nativeBank)nativeBank->clear();if(nativePart)*nativePart=0;if(evidence)*evidence=0;
-    if(!naomiGraphics_||!NaomiAvailable()||id>=0x4000)return false;
+    if(!naomiGraphics_||!NaomiAvailable()||id>=0x4000||AuthoredTvGeometry(id))return false;
     uint16_t file=0;if(!exe_.Read(0x004E83B4+id*2,&file,2))return false;
     const auto name=exe_.CStr(exe_.U32(0x004D0EF4+file*4));const auto list=exe_.U32(0x004E794C+file*4);
     uint16_t count=0;if(name.empty()||!exe_.InData(list)||!exe_.Read(0x004E803C+file*2,&count,2)||count>4096)return false;
@@ -312,7 +319,7 @@ bool AssetStore::NaomiModelSourceById(uint32_t id,std::string* nativeBank,uint32
 
 bool AssetStore::NaomiAdditionalStageModelById(uint32_t id,uint32_t extraOrdinal,game::Model& out,std::string* nativeBank,uint32_t* nativePart,uint32_t* evidence) const {
     if(nativeBank)nativeBank->clear();if(nativePart)*nativePart=0;if(evidence)*evidence=0;
-    if(!naomiGraphics_||!NaomiAvailable()||id>=0x4000||extraOrdinal>=32)return false;
+    if(!naomiGraphics_||!NaomiAvailable()||id>=0x4000||extraOrdinal>=32||AuthoredTvGeometry(id))return false;
     const auto key="__naomi_stage_"+std::to_string(id)+"__.bin";
     const auto* source=naomi_->ModelMapping(key,extraOrdinal);if(!source||source->evidence!=14)return false;
     std::string native;if(!naomi_->Model(key,extraOrdinal,out,&native))return false;
@@ -338,6 +345,7 @@ bool AssetStore::NaomiMeshById(uint32_t id,uint32_t mesh,game::ModelMesh& out,st
     uint16_t count=0;if(name.empty()||!exe_.InData(list)||!exe_.Read(0x004E803C+file*2,&count,2)||count>4096)return false;
     for(uint32_t i=0;i<count;++i)if(static_cast<uint16_t>(exe_.S16(list+i*2))==id){std::string native;
         if(!naomi_->Mesh(name,i,mesh,out,&native,evidence))return false;
+        if(AuthoredTvGeometry(id) && (!evidence || *evidence!=12))return false;  // UV-only transfers preserve the TV surface
         out.textureBank="naomi:"+native;
         if(nativePolName)*nativePolName=out.textureBank;return true;}
     return false;

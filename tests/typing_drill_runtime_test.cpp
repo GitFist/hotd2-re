@@ -231,14 +231,19 @@ void Exercise(game::World& world,const game::TypingDrillController& fixture,int 
     const int limit=exercise==12?24000:exercise==6?7800:12000;
     int firstPromptAt=-1;
     bool injectedError=false;
+    uint32_t missedActor=0, accuracyActor=0;
     for(int frame=0;frame<limit&&!world.TypingDrillGame().finished;++frame) {
         const auto prompts=world.PortTypingPrompts();
         std::set<uint32_t> enemySerials;
         if(exercise==4)for(const auto& actor:world.Enemies())enemySerials.insert(actor.serial);
         const auto* prompt=Choose(prompts,enemySerials,exercise==4);
+        if (exercise==8 && !injectedError && accuracyActor && world.PortTypingStats().completedWords==0)
+            run.Require(prompt && prompt->serial==accuracyActor,"Accuracy3 keeps the first word through the wall jump");
+        if (exercise==8 && prompt && !accuracyActor) accuracyActor=prompt->serial;
         if(prompt&&firstPromptAt<0)firstPromptAt=frame;
         const bool warmed=firstPromptAt>=0&&frame-firstPromptAt>=24;
         bool keepTyping=quota||world.PortTypingStats().completedWords<3;
+        if (exercise==9) keepTyping=world.TypingDrillGame().objectHits<20;
         // Keep the real boards alive long enough to exercise retry71, then
         // let five barrels pass their authored boundary to terminate the game.
         if(exercise==3&&!run.retry)keepTyping=true;
@@ -246,7 +251,8 @@ void Exercise(game::World& world,const game::TypingDrillController& fixture,int 
         uint32_t serial=0;
         if(prompt&&warmed&&frame%2==0&&keepTyping) {
             serial=prompt->serial;
-            if((exercise==6||exercise==8)&&prompt->selected&&prompt->progress>0&&!injectedError) {
+            if((exercise==6||(exercise==8&&world.PortTypingStats().completedWords>=2))&&
+               prompt->selected&&prompt->progress>0&&!injectedError) {
                 char wrong='~';
                 for(int candidate=33;candidate<127;++candidate) {
                     const bool used=std::any_of(prompts.begin(),prompts.end(),[&](const auto& p) {
@@ -254,10 +260,16 @@ void Exercise(game::World& world,const game::TypingDrillController& fixture,int 
                     });
                     if(!used){wrong=char(candidate);break;}
                 }
-                key.assign(1,wrong);injectedError=true;
+                key.assign(1,wrong);injectedError=true;missedActor=serial;
             } else key.assign(1,prompt->text[prompt->progress]);
         }
         run.Step(std::move(key),0,serial);
+        if (exercise==6 && missedActor && serial!=missedActor) {
+            const auto live=world.Tasks();
+            run.Require(std::none_of(live.begin(),live.end(),[&](const auto& t){return t.serial==missedActor;}),
+                        "Accuracy1 removes the missed attacker along with its word");
+            missedActor=0;
+        }
     }
     const auto& state=world.TypingDrillGame();const auto result=world.TypingDrillOutcome();
     run.Require(state.finished&&state.phase==TypingDrillGamePhase::Ended,"authored quota, timeout, attack or miss finishes within the frame bound");
@@ -285,10 +297,12 @@ void Exercise(game::World& world,const game::TypingDrillController& fixture,int 
     case 7:run.Require(state.endReason==TypingDrillEndReason::CourseComplete&&state.completedWords==10&&
                 world.PortTypingStats().perfectStreak==10&&world.PortTypingStats().lifeThreshold==150&&
                 world.Hud().player[0].lives==1,"Accuracy2 clears its50-point gauge on the tenth perfect word, then restores one life");break;
-    case 8:run.Require(injectedError&&result.errors==1&&state.endReason==TypingDrillEndReason::Mistype&&
+    case 8:run.Require(state.completedWords>=2&&injectedError&&result.errors==1&&state.endReason==TypingDrillEndReason::Mistype&&
                 std::accumulate(world.TypingDrillKeyWeights().begin(),world.TypingDrillKeyWeights().end(),uint64_t(0))>0,
                 "Accuracy3's actual mistype ends the drill and records its physical weak key");break;
-    case 9:case 10:case 11:run.Require(state.endReason==TypingDrillEndReason::Damage&&state.damageCount>0,"SpecialKeys ends through an authored enemy attack after input stops");break;
+    case 9:run.Require(state.objectHits==20,"Special Keys 1 allows twenty consecutive axes across camera changes");
+        [[fallthrough]];
+    case 10:case 11:run.Require(state.endReason==TypingDrillEndReason::Damage&&state.damageCount>0,"SpecialKeys ends through an authored enemy attack after input stops");break;
     case 12:
         run.Require(run.leaper65&&run.leaper30,"FinalExam's100HP leapers retain two nonlethal35HP word hits before dying");
         run.Require(state.courseCount>=100&&!state.failed&&state.endReason==TypingDrillEndReason::CourseComplete,"FinalExam reaches its real100target authored course quota");break;

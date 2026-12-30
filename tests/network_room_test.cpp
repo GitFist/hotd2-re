@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
     if (argc != 2) return 2;
     Require(std::getenv("HOTD2_TYPING_REFERENCE")!=nullptr,"set HOTD2_TYPING_REFERENCE to verify the Typing room mode");
     Require(play::WorldKeyboardBits(8, true, true) == 4, "Enter confirms, not pauses");
-    Require(play::WorldKeyboardBits(play::kEscapeKey, true, true) == 8, "Escape pauses");
+    Require(play::WorldKeyboardBits(play::kEscapeKey, true, true) == game::kPortPauseButton, "Escape pauses");
     Require(play::WorldKeyboardBits(play::kEscapeKey, false, false) == 2, "Escape backs out of menus");
     Require(play::WorldKeyboardBits(8, true, false) == 8, "Enter still continues an inactive player");
     game::World w;

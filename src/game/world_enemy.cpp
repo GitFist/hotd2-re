@@ -117,6 +117,13 @@ void World::Impl::TaskEnemy(Task& t) {
         return;
     }
     if (e.fn != fn::kEnemy) return;  // 0x00453290 (kind 9) not ported
+    // Accuracy 1 drops a missed word without awarding a kill. Despawn in
+    // the enemy's own task so its attack slot and live counts are released.
+    if (typingDrillGame.exercise == 6 && TypingDrillGameRunning(*this) && typingDrillGame.mistypedTargets.erase(t.serial)) {
+        if (e.c131B == 1) { e.c131B = 0; --GroupCount(); }
+        EnemyDespawn(e);
+        return;
+    }
     EnemyUpdate(e);
 }
 
