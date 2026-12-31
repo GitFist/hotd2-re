@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "game/exe_image.h"
+#include "game/typing_rules.h"
 #include "game/menu_pointer.h"
 #include "game/menu_scroll.h"
 #include "game/sprite.h"
@@ -233,6 +234,7 @@ class DisplayMenu {
         kControllers,
         kFeedback,
         kGraphicsMode,
+        kKeyboardLayout,
         kRowCount
     };
 
@@ -244,6 +246,7 @@ class DisplayMenu {
         bool typing = false;
         uint32_t livesMask = 0x3E, creditsMask = 0x3FF;
         std::string username;
+        game::TypingKeyboard keyboardLayout = game::TypingKeyboard::Auto;  // Typing of the Dead, saved immediately
         bool operator==(const OptionValues&) const = default;
     };
     enum class DeviceAction { None, Lightguns, WiiRemotes, Controllers, Feedback };

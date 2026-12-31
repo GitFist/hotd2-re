@@ -25,9 +25,8 @@ namespace play {
 struct Settings {
     int music = 5, guns = 5, sfx = 5;  // 0..10 (gain = value / 10)
     int master = 5, attraction = 5;   // master scales all audio; attraction controls the menu's background loop
-    // "input=auto|raw|mouse|touch": the gun source when the command line gives none (platform::ParseInput). "mouse" for
-    // touchpads and other pointers whose clicks Windows synthesizes: raw input never sees those (no device handle).
-    std::string input;
+    // "input=auto|raw|mouse|touch": the gun source when the command line gives none (platform::ParseInput).
+    std::string input = "mouse";
     // "fullscreen=0|1", "scale=1|2|3|fit", "aspect=4:3|stretch", "crt=0..3", "render=1..4"
     // (display_menu.h)
     DisplaySettings display;

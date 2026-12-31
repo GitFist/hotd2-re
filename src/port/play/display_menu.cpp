@@ -83,6 +83,7 @@ const char* GroupStart(DisplayMenu::Page page, int row, bool naomi, bool typing)
         if (row == (typing ? D::kBlood : D::kCrosshairP1)) return "SIGHTS & APPEARANCE";
     } else if (page == D::kSound && row == D::kMasterVolume) return "VOLUME";
     else if (page == D::kDevices && row == D::kLightguns) return "SETUP & CALIBRATION";
+    else if (page == D::kDevices && row == D::kKeyboardLayout) return "KEYBOARD";
     else if (page == D::kRetro && row == D::kCrt) return "CRT PRESENTATION";
     return "";
 }
@@ -273,6 +274,9 @@ const char* Help(int r) {
             return "Set each controller's aim sensitivity, stick deadzone and gameplay buttons.";
         case DisplayMenu::kFeedback:
             return "Set native controller rumble and light-gun recoil separately for each local player.";
+        case DisplayMenu::kKeyboardLayout:
+            return "Typing of the Dead keyboard layout. Auto follows the Windows layout; choose a preset if keys type the wrong "
+                   "characters.";
         default:
             return "Back returns to the previous menu.";
     }
@@ -288,7 +292,7 @@ const std::vector<int>& DisplayMenu::Rows(Page p, bool naomi, bool typing) {
          kRayShadows, kBloom, kFog, kReflections, kCinematicFocus, kContrast, kSaturation, kColorGrade, kStatistics, kBack},
         {kUsername, kDifficulty, kLives, kContinues, kCrosshairP1, kCrosshairP2, kCrosshairs, kBlood, kResetGameplay, kBack},
         {kMasterVolume, kMusicVolume, kGunVolume, kEffectsVolume, kAttractionVolume, kBack},
-        {kLightguns, kWiiRemotes, kControllers, kFeedback, kBack},
+        {kLightguns, kWiiRemotes, kControllers, kFeedback, kKeyboardLayout, kBack},
         {kCrt, kCrtMask, kCrtCurvature, kBack}};
     static const std::vector<int> naomiRows = [] {
         auto filtered = rows[kGraphics];
@@ -478,7 +482,8 @@ const char* DisplayMenu::Label(int r) {
                                                  "Username",
                                                  "Controllers",
                                                  "Feedback",
-                                                 "Graphics Mode"};
+                                                 "Graphics Mode",
+                                                 "Typing Keyboard"};
     return r >= 0 && r < kRowCount ? names[r] : "";
 }
 void DisplayMenu::ApplyPreset(DisplaySettings& d, int p, const port::GraphicsCapabilities* caps) {
@@ -929,6 +934,7 @@ std::string DisplayMenu::ShownValue(const DisplaySettings& d, int row) const {
         case kWiiRemotes:
         case kControllers:
         case kFeedback: return "Open";
+        case kKeyboardLayout: return game::TypingKeyboardLabel(optionValues_.keyboardLayout);
         case kResetGameplay:
         case kResetGraphics: return "Reset";
         default: break;
@@ -1214,6 +1220,12 @@ bool DisplayMenu::Update(const MenuInput& in, DisplaySettings& d, std::vector<ui
         auto before = d;
         const int volume = VolumeIndex(cursor_);
         const bool gameplayValue = cursor_ >= kDifficulty && cursor_ <= kCrosshairP2;
+        if (cursor_ == kKeyboardLayout) {
+            optionValues_.keyboardLayout = game::TypingKeyboardStep(optionValues_.keyboardLayout, delta);
+            optionChanged_ = true;
+            sounds.push_back(game::kOptionSelectSound);
+            return false;
+        }
         if (volume >= 0 || gameplayValue) {
             const auto oldValues = optionValues_;
             if (volume >= 0) optionValues_.audio[volume] = std::clamp(optionValues_.audio[volume] + delta, 0, 10);
